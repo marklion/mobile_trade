@@ -3011,5 +3011,97 @@ module.exports = {
                 return { records: records, total: total }
             }
         },
+        get_permitted_companies: {
+            name: '获取用户可访问的公司',
+            description: '获取用户可访问的公司列表',
+            need_rbac: false,
+            is_write: false,
+            is_get_api: true,
+            params: {
+            },
+            result: {
+                companies: {
+                    type: Array, mean: '可访问的公司列表', explain: {
+                        id: { type: Number, mean: '公司ID', example: 1 },
+                        name: { type: String, mean: '公司名称', example: '示例公司' }
+                    }
+                }
+            },
+            func: async function (body, token) {
+                let user = await rbac_lib.get_user_by_token(token);
+                let orig_company = await rbac_lib.get_company_by_token(token);
+                await rbac_lib.connect_user2permitted_company(user, orig_company);
+                let rows = await user.getPermitted_companies({
+                    order: [['id', 'ASC']],
+                    limit: 20,
+                    offset: body.pageNo * 20,
+                });
+                let count = await user.countPermitted_companies();
+                return { companies: rows, count: count };
+            }
+        },
+        add_permitted_company: {
+            name: '添加用户可访问的公司',
+            description: '添加用户可访问的公司',
+            need_rbac: false,
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, mean: '公司ID', example: 1 }
+            },
+            result: {
+                result: { type: Boolean, mean: '结果', example: true }
+            },
+            func: async function (body, token) {
+                let user = await rbac_lib.get_user_by_token(token);
+                let company = await rbac_lib.get_company_by_id(body.id);
+                await rbac_lib.connect_user2permitted_company(user, company);
+                return { result: true };
+            }
+        },
+        remove_permitted_company: {
+            name: '移除用户可访问的公司',
+            description: '移除用户可访问的公司',
+            need_rbac: false,
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, mean: '公司ID', example: 1 }
+            },
+            result: {
+                result: { type: Boolean, mean: '结果', example: true }
+            },
+            func: async function (body, token) {
+                let user = await rbac_lib.get_user_by_token(token);
+                let company = await rbac_lib.get_company_by_id(body.id);
+                await rbac_lib.disconnect_user2permitted_company(user, company);
+                return { result: true };
+            }
+        },
+        switch_company:{
+            name: '切换公司',
+            description: '切换当前操作的公司',
+            need_rbac: false,
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, mean: '公司ID', example: 1 }
+            },
+            result: {
+                result: { type: Boolean, mean: '结果', example: true }
+            },
+            func: async function (body, token) {
+                let user = await rbac_lib.get_user_by_token(token);
+                let company = await rbac_lib.get_company_by_id(body.id);
+                if (await user.hasPermitted_company(company)) {
+                    await user.setCompany(company);
+                }
+                else
+                {
+                    throw { err_msg: '无权限访问该公司' }
+                }
+                return { result: true };
+            }
+        },
     },
 }

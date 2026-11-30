@@ -151,6 +151,7 @@ let db_opt = {
             tplus_dep_code: { type: DataTypes.TEXT },
             tplus_self_dep_code: { type: DataTypes.TEXT },
             tplus_buy_dep_code: { type: DataTypes.TEXT },
+            permit_multi_user: { type: DataTypes.BOOLEAN, defaultValue: false }
         },
         group_member_data_grant: {
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
@@ -876,6 +877,17 @@ let db_opt = {
         _sq.models.stuff.hasMany(_sq.models.dispatch_config);
         _sq.models.plan.belongsTo(_sq.models.dispatch_config);
         _sq.models.dispatch_config.hasMany(_sq.models.plan);
+
+        _sq.models.company.belongsToMany(_sq.models.rbac_user, {
+            as: 'permitted_users',
+            through: 'company_multi_user',
+            constraints: false,
+        });
+        _sq.models.rbac_user.belongsToMany(_sq.models.company, {
+            as: 'permitted_companies',
+            through: 'company_multi_user',
+            constraints: false,
+        });
     },
     // 各模型除 paranoid 外的额外 define 选项
     model_define_options: {

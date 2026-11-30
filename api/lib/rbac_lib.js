@@ -24,6 +24,10 @@ module.exports = {
 
         return user;
     },
+    get_company_by_id: async function (_id) {
+        let sq = db_opt.get_sq();
+        return await sq.models.company.findByPk(_id);
+    },
     change_password: async function (token, _new_password) {
         if (_new_password == process.env.DEFAULT_PWD) {
             throw { err_msg: '密码不合法' };
@@ -360,34 +364,20 @@ module.exports = {
         return { count, rows: ret };
     },
     get_all_users: async function (_company, _pageNo) {
-        let sq = db_opt.get_sq();
-        let users = [];
-        let count = 0;
         let condition = {
+            where: {
+                [db_opt.Op.or]: [
+                    { companyId: _company.id },
+                    { '$company.company_multi_user.companyId$': _company.id }
+                ]
+            },
             order: [['id', 'ASC']],
             limit: 20,
             offset: _pageNo * 20,
+            distinct: true,
         };
-        if (_company && _company.id) {
-            users = await _company.getRbac_users(condition);
-            count = await _company.countRbac_users();
-        }
-        else {
-            users = await sq.models.rbac_user.findAll(condition);
-            count = await sq.models.rbac_user.count();
-        }
-        
-        let rows = [];
-        for (let index = 0; index < users.length; index++) {
-            let element = users[index];
-            let user = element.toJSON();
-            user.roles = [];
-            (await element.getRbac_roles()).forEach((itr) => {
-                user.roles.push(itr.toJSON());
-            });
-            rows.push(user);
-        }
-        return { count, rows: rows };
+        let sq = db_opt.get_sq();
+        return await sq.models.rbac_user.findAndCountAll(condition);
     },
     user_login: async function (_phone) {
         let ret = '';
@@ -426,11 +416,17 @@ module.exports = {
         }
         await user.save();
     },
-    clear_user_bind_info:async function(user) {
+    clear_user_bind_info: async function (user) {
         let urs = await user.getRbac_roles();
         for (let index = 0; index < urs.length; index++) {
             const element = urs[index];
             await this.disconnect_user2role(user.id, element.id);
         }
+    },
+    connect_user2permitted_company: async function (user, company) {
+        await user.addPermitted_company(company);
+    },
+    disconnect_user2permitted_company: async function (user, company) {
+        await user.removePermitted_company(company);
     },
 };
