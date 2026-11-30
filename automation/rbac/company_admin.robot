@@ -176,12 +176,23 @@ Multi Company Role Management And Isolation
     ${permitted_companies}  Req Get to Server  /global/get_permitted_companies  ${user_token}  companies
     Length Should Be    ${permitted_companies}    2
     Bind Role To User  ${admin_b}  b_role  1332
+    ${self_info_a}  Req to Server  /global/self_info  ${user_token}  ${company_req}
+    Has Module In Bound Modules  ${self_info_a}[modules]  rbac  ${True}
     Verify Module Permission  ${user_token}  rbac  ${True}
     Req to Server  /global/switch_company  ${user_token}  ${company_req}
+    ${self_info_b}  Req to Server  /global/self_info  ${user_token}  ${company_req}
+    Has Module In Bound Modules  ${self_info_b}[modules]  rbac
+    Has Module In Bound Modules  ${self_info_b}[modules]  customer  ${True}
     Verify Module Permission  ${user_token}  rbac
     ${company_a_req}  Create Dictionary  id=${company_a}[id]
     Req to Server  /global/switch_company  ${user_token}  ${company_a_req}
+    ${self_info_a}  Req to Server  /global/self_info  ${user_token}  ${company_a_req}
+    Has Module In Bound Modules  ${self_info_a}[modules]  customer
+    Has Module In Bound Modules  ${self_info_a}[modules]  rbac  ${True}
     Verify Module Permission  ${user_token}  rbac  ${True}
+    ${admin_self_info}  Req to Server  /global/self_info  admin_token  ${company_a_req}
+    Has Module In Bound Modules  ${admin_self_info}[modules]  global
+    Has Module In Bound Modules  ${admin_self_info}[modules]  rbac
     @{members}  Req Get to Server  /rbac/module_get_company_all_user  ${admin_b}  all_user
     @{member_phones}  Create List
     FOR  ${member}  IN  @{members}

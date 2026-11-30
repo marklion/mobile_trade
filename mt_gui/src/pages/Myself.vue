@@ -20,7 +20,13 @@
                     </view>
                     <view class="profile-info">
                         <text class="profile-name">{{ self_info.name || '未命名用户' }}</text>
-                        <text class="profile-company">{{ self_info.company || '暂无公司' }}</text>
+                        <view class="profile-company-row">
+                            <text class="profile-company">{{ self_info.company || '暂无公司' }}</text>
+                            <view class="company-switch-entry" @click="show_company_switch = true">
+                                <fui-icon name="refresh" size="24" color="#FFFFFF"></fui-icon>
+                                <text>切换</text>
+                            </view>
+                        </view>
                         <text class="profile-phone">{{ self_info.phone || '暂无手机号' }}</text>
                     </view>
                 </view>
@@ -214,6 +220,8 @@
                 <fui-input label="后几天？" borderTop placeholder="请输入天数" v-model="prefer_req.end_offset"></fui-input>
             </fui-form>
         </fui-modal>
+        <company-switch :show="show_company_switch" :current-company-id="self_info.company_id || 0"
+            @close="show_company_switch = false" @switched="company_switched" />
         <app-tab-bar :selected="4" />
     </view>
 </template>
@@ -221,15 +229,18 @@
 <script>
 import ModuleFilter from '../components/ModuleFilter.vue';
 import AppTabBar from '../components/AppTabBar.vue';
+import CompanySwitch from '../components/CompanySwitch.vue';
 import { setTabBarSelected } from '@/utils/setTabBarSelected';
 export default {
     name: 'Myself',
     components: {
         "module-filter": ModuleFilter,
         "app-tab-bar": AppTabBar,
+        "company-switch": CompanySwitch,
     },
     data: function () {
         return {
+            show_company_switch: false,
             show_order_prefer: false,
             prefer_req: {
                 begin_offset: '',
@@ -270,6 +281,16 @@ export default {
     methods: {
         go_page: function (url) {
             uni.navigateTo({ url: url });
+        },
+        company_switched: function (self_info) {
+            this.self_info = self_info;
+            this.show_company_switch = false;
+            uni.reLaunch({
+                url: '/pages/Myself',
+                success: () => {
+                    uni.showToast({ title: '切换成功', icon: 'success' });
+                }
+            });
         },
         prepare_prefer: async function () {
             let self_info = uni.getStorageSync('self_info');
@@ -532,6 +553,38 @@ export default {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.profile-company-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 10rpx;
+    min-width: 0;
+}
+
+.profile-company-row .profile-company {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+}
+
+.company-switch-entry {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    margin-left: 12rpx;
+    padding: 6rpx 14rpx;
+    color: #FFFFFF;
+    font-size: 22rpx;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1rpx solid rgba(255, 255, 255, 0.36);
+    border-radius: 24rpx;
+}
+
+.company-switch-entry text {
+    margin-left: 6rpx;
 }
 
 .profile-modules {

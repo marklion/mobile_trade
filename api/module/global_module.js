@@ -1013,7 +1013,16 @@ module.exports = {
                         user.is_group_admin = !!company.is_group && company.group_admin_user_id === user.id;
                     }
                     user.modules = [];
-                    let roles = await user.getRbac_roles();
+                    let role_condition = { companyId: null };
+                    if (company) {
+                        role_condition = {
+                            [db_opt.Op.or]: [
+                                { companyId: company.id },
+                                { companyId: null },
+                            ]
+                        };
+                    }
+                    let roles = await user.getRbac_roles({ where: role_condition });
                     for (let index = 0; index < roles.length; index++) {
                         const element = roles[index];
                         let modules = await element.getRbac_modules();
