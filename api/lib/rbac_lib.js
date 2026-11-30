@@ -43,10 +43,11 @@ module.exports = {
             return ret;
         }
         let user = await this.get_user_by_token(_online_token);
-        if (user) {
-            let module_desc = (await sq.models.rbac_module.findOne({where:{name:_req_module}})).description;
+        let company = await this.get_company_by_token(_online_token);
+        if (user && company) {
+            let module_desc = (await sq.models.rbac_module.findOne({ where: { name: _req_module } })).description;
             ret = '无权限，需要<' + module_desc + '>模块的' + (_is_write ? '写' : '读') + '权限';
-            let roles = await user.getRbac_roles();
+            let roles = await user.getRbac_roles({ where: { companyId: company.id } });
             for (let i = 0; i < roles.length; i++) {
                 let modules = await roles[i].getRbac_modules();
                 for (let j = 0; j < modules.length; j++) {
@@ -82,6 +83,10 @@ module.exports = {
             company = await user.getCompany();
         }
         return company;
+    },
+    get_permitted_companies_by_token: async function (token) {
+        let user = await this.get_user_by_token(token);
+        return await user.getPermitted_companies();
     },
     bind_company2module: async function (_company_id, _module_id) {
         let sq = db_opt.get_sq();
@@ -351,7 +356,7 @@ module.exports = {
         };
         let ret = [];
         let count = 0;
-        let user = await  this.get_user_by_token(token);
+        let user = await this.get_user_by_token(token);
         let _company = await this.get_company_by_token(token);
         if (_company && user && user.phone != '18911992582') {
             ret = await _company.getRbac_modules(condition);
@@ -364,19 +369,25 @@ module.exports = {
         return { count, rows: ret };
     },
     get_all_users: async function (_company, _pageNo) {
+        let sq = db_opt.get_sq();
         let condition = {
             where: {
                 [db_opt.Op.or]: [
                     { companyId: _company.id },
-                    { '$company.company_multi_user.companyId$': _company.id }
+                    { '$permitted_companies.company_multi_user.companyId$': _company.id }
                 ]
             },
             order: [['id', 'ASC']],
             limit: 20,
             offset: _pageNo * 20,
             distinct: true,
+            include: [{
+                model: sq.models.company,
+                as: 'permitted_companies',
+                through: 'company_multi_user',
+                required: false
+            }],
         };
-        let sq = db_opt.get_sq();
         return await sq.models.rbac_user.findAndCountAll(condition);
     },
     user_login: async function (_phone) {

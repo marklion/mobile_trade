@@ -3037,7 +3037,7 @@ module.exports = {
                     offset: body.pageNo * 20,
                 });
                 let count = await user.countPermitted_companies();
-                return { companies: rows, count: count };
+                return { companies: rows, total: count };
             }
         },
         add_permitted_company: {

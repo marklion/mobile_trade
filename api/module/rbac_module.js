@@ -198,7 +198,9 @@ module.exports = {
                 let company = await rbac_lib.get_company_by_token(token);
                 let target_user_token = await rbac_lib.user_login(body.phone);
                 let target_company = await rbac_lib.get_company_by_token(target_user_token)
-                if (company && target_company && company.id === target_company.id) {
+                let permitted_companies = await rbac_lib.get_permitted_companies_by_token(target_user_token);
+                let include_company = permitted_companies.some(c => c.id === company.id);
+                if (company && target_company &&(company.id === target_company.id || include_company)) {
                     let target_user = await rbac_lib.get_user_by_token(target_user_token);
                     await rbac_lib.connect_user2role(target_user.id, body.role_id);
                     ret.result = true;
@@ -226,7 +228,9 @@ module.exports = {
                 let company = await rbac_lib.get_company_by_token(token);
                 let target_user_token = await rbac_lib.user_login(body.phone);
                 let target_company = await rbac_lib.get_company_by_token(target_user_token)
-                if (company && target_company && company.id === target_company.id) {
+                let permitted_companies = await rbac_lib.get_permitted_companies_by_token(target_user_token);
+                let include_company = permitted_companies.some(c => c.id === company.id);
+                if (company && target_company &&(company.id === target_company.id || include_company)) {
                     let target_user = await rbac_lib.get_user_by_token(target_user_token);
                     await rbac_lib.disconnect_user2role(target_user.id, body.role_id);
                     ret.result = true;
