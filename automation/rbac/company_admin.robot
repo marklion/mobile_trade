@@ -161,6 +161,40 @@ Saler Verify RBAC Api
     Verify Module Permission  ${token}  global  ${True}
     Verify Module Permission  ${test_token}  global  ${True}
 
-
-
-
+Multi Company Role Management And Isolation
+    [Setup]  RBAC reset
+    [Teardown]  RBAC reset
+    ${company_a}  Create One Company  multi_company_a
+    ${company_b}  Create One Company  multi_company_b
+    ${admin_a}  Login As Admin Of Company  ${company_a}[id]  19911991201  admin_a
+    ${admin_b}  Login As Admin Of Company  ${company_b}[id]  19911991202  admin_b
+    ${user_token}  New User Login  1332  ${company_a}[name]  multi_company_user
+    Add Role  ${admin_b}  b_role
+    Bind Role To Module  ${admin_b}  b_role  rbac
+    ${company_req}  Create Dictionary  id=${company_b}[id]
+    Req to Server  /global/add_permitted_company  ${user_token}  ${company_req}
+    ${permitted_companies}  Req Get to Server  /global/get_permitted_companies  ${user_token}  companies
+    Length Should Be    ${permitted_companies}    2
+    Bind Role To User  ${admin_b}  b_role  1332
+    Verify Module Permission  ${user_token}  rbac  ${True}
+    Req to Server  /global/switch_company  ${user_token}  ${company_req}
+    Verify Module Permission  ${user_token}  rbac
+    ${company_a_req}  Create Dictionary  id=${company_a}[id]
+    Req to Server  /global/switch_company  ${user_token}  ${company_a_req}
+    Verify Module Permission  ${user_token}  rbac  ${True}
+    @{members}  Req Get to Server  /rbac/module_get_company_all_user  ${admin_b}  all_user
+    @{member_phones}  Create List
+    FOR  ${member}  IN  @{members}
+        Append To List  ${member_phones}  ${member}[phone]
+    END
+    Should Contain  ${member_phones}  1332
+    Add Role  ${admin_b}  b_forbidden_role
+    ${forbidden_role}  Get Role By Name  ${admin_b}  b_forbidden_role
+    ${forbidden_req}  Create Dictionary  role_id=${forbidden_role}[id]  phone=1332
+    ${error}  Req to Server  /rbac/bind_role2user  ${admin_a}  ${forbidden_req}  ${True}
+    Should Contain  ${error}  不属于当前公司
+    Add Role  ${admin_a}  a_role
+    ${role_a}  Get Role By Name  ${admin_a}  a_role
+    ${missing_user_req}  Create Dictionary  role_id=${role_a}[id]  phone=not_exist
+    ${error}  Req to Server  /rbac/bind_role2user  ${admin_a}  ${missing_user_req}  ${True}
+    Should Contain  ${error}  用户不存在

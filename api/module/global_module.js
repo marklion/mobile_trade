@@ -3047,7 +3047,7 @@ module.exports = {
             is_write: true,
             is_get_api: false,
             params: {
-                id: { type: Number, mean: '公司ID', example: 1 }
+                id: { type: Number, mean: '公司ID',have_to:true, example: 1 }
             },
             result: {
                 result: { type: Boolean, mean: '结果', example: true }
@@ -3066,7 +3066,7 @@ module.exports = {
             is_write: true,
             is_get_api: false,
             params: {
-                id: { type: Number, mean: '公司ID', example: 1 }
+                id: { type: Number, mean: '公司ID',have_to:true, example: 1 }
             },
             result: {
                 result: { type: Boolean, mean: '结果', example: true }
@@ -3085,7 +3085,7 @@ module.exports = {
             is_write: true,
             is_get_api: false,
             params: {
-                id: { type: Number, mean: '公司ID', example: 1 }
+                id: { type: Number, mean: '公司ID',have_to:true, example: 1 }
             },
             result: {
                 result: { type: Boolean, mean: '结果', example: true }
