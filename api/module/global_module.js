@@ -3103,6 +3103,10 @@ module.exports = {
                 let user = await rbac_lib.get_user_by_token(token);
                 let company = await rbac_lib.get_company_by_id(body.id);
                 if (await user.hasPermitted_company(company)) {
+                    const original_company = await user.getCompany();
+                    if (original_company) {
+                        await rbac_lib.connect_user2permitted_company(user, original_company);
+                    }
                     await user.setCompany(company);
                 }
                 else
