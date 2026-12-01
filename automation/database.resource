@@ -41,6 +41,7 @@ RBAC reset
     DB Connect
     Execute Sql String  delete from rbac_user where phone != '18911992582';
     Execute Sql String  delete from rbac_user_role where rbacUserId not in (select id from rbac_user where phone = '18911992582');
+    Execute Sql String  delete from company_multi_user where rbacUserId not in (select id from rbac_user where phone = '18911992582');
     Execute Sql String  delete from rbac_role where companyId is not null;
     Execute Sql String  delete from rbac_role_module where rbacRoleId not in (select id from rbac_role);
     Disconnect From All Databases

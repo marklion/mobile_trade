@@ -196,10 +196,18 @@ module.exports = {
             func: async (body, token) => {
                 let ret = { result: false };
                 let company = await rbac_lib.get_company_by_token(token);
-                let target_user_token = await rbac_lib.user_login(body.phone);
-                let target_company = await rbac_lib.get_company_by_token(target_user_token)
-                if (company && target_company && company.id === target_company.id) {
-                    let target_user = await rbac_lib.get_user_by_token(target_user_token);
+                let target_user = await db_opt.get_sq().models.rbac_user.findOne({ where: { phone: body.phone } });
+                let role = await db_opt.get_sq().models.rbac_role.findByPk(body.role_id);
+                if (!company) {
+                    throw { err_msg: '公司不存在' };
+                }
+                if (!target_user) {
+                    throw { err_msg: '用户不存在' };
+                }
+                if (!role || role.companyId !== company.id) {
+                    throw { err_msg: '角色不存在或不属于当前公司' };
+                }
+                if (target_user.companyId === company.id || await target_user.hasPermitted_company(company)) {
                     await rbac_lib.connect_user2role(target_user.id, body.role_id);
                     ret.result = true;
                 }
@@ -224,10 +232,18 @@ module.exports = {
             func: async (body, token) => {
                 let ret = { result: false };
                 let company = await rbac_lib.get_company_by_token(token);
-                let target_user_token = await rbac_lib.user_login(body.phone);
-                let target_company = await rbac_lib.get_company_by_token(target_user_token)
-                if (company && target_company && company.id === target_company.id) {
-                    let target_user = await rbac_lib.get_user_by_token(target_user_token);
+                let target_user = await db_opt.get_sq().models.rbac_user.findOne({ where: { phone: body.phone } });
+                let role = await db_opt.get_sq().models.rbac_role.findByPk(body.role_id);
+                if (!company) {
+                    throw { err_msg: '公司不存在' };
+                }
+                if (!target_user) {
+                    throw { err_msg: '用户不存在' };
+                }
+                if (!role || role.companyId !== company.id) {
+                    throw { err_msg: '角色不存在或不属于当前公司' };
+                }
+                if (target_user.companyId === company.id || await target_user.hasPermitted_company(company)) {
                     await rbac_lib.disconnect_user2role(target_user.id, body.role_id);
                     ret.result = true;
                 }
@@ -458,5 +474,6 @@ module.exports = {
                 return { result: true };
             },
         },
+
     }
 }

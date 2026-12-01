@@ -35,6 +35,9 @@ export default {
     },
     computed: {
         should_enable: function () {
+            if (!this.permission_array || this.permission_array.length === 0) {
+                return true;
+            }
             let ret = false;
             for (let index = 0; index < this.permission_array.length; index++) {
                 const element = this.permission_array[index];

@@ -4,17 +4,25 @@ const db_opt = require('../db_opt');
 const moment = require('moment');
 const path = require('path');
 
-async function filter_related_users(module_name, users) {
+async function filter_related_users(module_name, users, company) {
     let ret = [];
     let target_module = await db_opt.get_sq().models.rbac_module.findOne({ where: { name: module_name } })
-    for (let index = 0; index < users.length; index++) {
-        const element = users[index];
-        if (element.open_id) {
+    let all_users = users.concat(await company.getPermitted_users());
+    let user_ids = new Set();
+    for (let index = 0; index < all_users.length; index++) {
+        const element = all_users[index];
+        if (element.open_id && !user_ids.has(element.id)) {
+            user_ids.add(element.id);
             let SearchQuery = {
-                include:[{
+                include: [{
                     model: db_opt.get_sq().models.company,
                 }],
-                required: true,
+                where: {
+                    [db_opt.Op.or]: [
+                        { companyId: company.id },
+                        { companyId: null },
+                    ],
+                },
             }
             let roles = await element.getRbac_roles(SearchQuery);
             let found = false
@@ -458,7 +466,7 @@ module.exports = {
                 if (plan.is_buy) {
                     module_name = 'buy_management';
                 }
-                tar_array = tar_array.concat(await filter_related_users(module_name, users));
+                tar_array = tar_array.concat(await filter_related_users(module_name, users, plan.stuff.company));
                 tar_array.forEach(async item => {
                     req.touser = this.openid_map.get_pub_openid(item);
                     send_wx_msg({ ...req }, item);
@@ -519,7 +527,7 @@ module.exports = {
         if (plan.is_buy) {
             module_name = 'buy_management';
         }
-        tar_array = tar_array.concat(await filter_related_users(module_name, users));
+        tar_array = tar_array.concat(await filter_related_users(module_name, users, plan.stuff.company));
         tar_array.forEach(item => {
             req.touser = this.openid_map.get_pub_openid(item);
             send_wx_msg({ ...req }, item);
@@ -563,7 +571,7 @@ module.exports = {
         let tar_array = [];
         let company = await stuff.getCompany()
         let users = await company.getRbac_users();
-        tar_array = tar_array.concat(await filter_related_users('bid', users));
+        tar_array = tar_array.concat(await filter_related_users('bid', users, company));
         tar_array.forEach(async item => {
             if (price != '隐藏') {
                 req.touser = this.openid_map.get_pub_openid(item);
@@ -611,7 +619,7 @@ module.exports = {
         let tar_array = [];
         let company = await stuff.getCompany()
         let users = await company.getRbac_users();
-        tar_array = tar_array.concat(await filter_related_users('bid', users));
+        tar_array = tar_array.concat(await filter_related_users('bid', users, company));
         let bt = await bc.getBidding_turns();
         for (let index = 0; index < bt.length; index++) {
             const element = bt[index];
@@ -648,7 +656,7 @@ module.exports = {
             },
         }
         let users = await company.getRbac_users();
-        let related_users = await filter_related_users('sc', users);
+        let related_users = await filter_related_users('sc', users, company);
         related_users.forEach(async item => {
             req.touser = item;
             send_wx_msg({ ...req }, item);

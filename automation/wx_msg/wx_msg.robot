@@ -45,7 +45,20 @@ Plan Confirm Msg
     confirm A Plan  ${plan}
     #验证x收到了消息
     Msg Verify    chenxi123    ${plan_status}
-    
+
+Multi Company Plan Confirm Msg
+    [Teardown]  Plan Reset
+    ${plan}  Create A Plan  ${bv}[id]  ${mv}[id]  ${dv}[id]
+    ${other_company}  Create One Company  msg_multi_company
+    ${user_token}  New User Login  17627928402  ${other_company}[name]  multi_company_open_id
+    ${company_req}  Create Dictionary  id=${sale_company}[id]
+    Req to Server  /global/add_permitted_company  ${user_token}  ${company_req}
+    Add Role  ${sc_admin_token}  multi_company_msg_role
+    Bind Role To Module  ${sc_admin_token}  multi_company_msg_role  sale_management
+    Bind Role To User  ${sc_admin_token}  multi_company_msg_role  17627928402
+    Confirm A Plan  ${plan}
+    Msg Verify  multi_company_open_id  ${plan_status}
+
 Plan Deliver Msg
     [Teardown]  Plan Reset
     ${plan}  Create A Plan  ${bv}[id]  ${mv}[id]  ${dv}[id]
