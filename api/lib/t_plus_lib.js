@@ -120,25 +120,6 @@ function stringify_buy_stuff_prices(prices) {
     return JSON.stringify(parse_buy_stuff_prices(prices));
 }
 
-function apply_buy_stuff_prices(plans, stuff_prices) {
-    const price_map = new Map();
-    parse_buy_stuff_prices(stuff_prices).forEach((item) => {
-        price_map.set(item.stuff_id, item.price);
-    });
-    plans.forEach((plan) => {
-        const stuff_id = Number(plan.stuffId);
-        if (price_map.has(stuff_id)) {
-            const price = price_map.get(stuff_id);
-            if (typeof plan.setDataValue === 'function') {
-                plan.setDataValue('unit_price', price);
-            } else {
-                plan.unit_price = price;
-            }
-        }
-    });
-    return plans;
-}
-
 function get_buy_settle_price(stuff_prices, stuff_id, fallback_price) {
     const price_map = new Map();
     parse_buy_stuff_prices(stuff_prices).forEach((item) => {
@@ -153,26 +134,31 @@ function get_buy_settle_price(stuff_prices, stuff_id, fallback_price) {
 
 async function get_partner_code(sale_company, buy_company) {
     let ret = null;
-    let resp = await private_req2tplus(
-        "POST",
-        "https://openapi.chanjet.com/tplus/api/v2/partner/Query",
-        null,
-        {
-            param: {
-                name: buy_company.name,
-            }
-        },
-        sale_company
-    );
-    if (resp.length >= 1) {
-        for (let item of resp) {
-            if (item.Code.indexOf('-') > 0) {
-                if (item.Code.split('-')[1] === sale_company.tplus_market_code) {
-                    ret = item.Code;
+    try {
+        let resp = await private_req2tplus(
+            "POST",
+            "https://openapi.chanjet.com/tplus/api/v2/partner/Query",
+            null,
+            {
+                param: {
+                    name: buy_company.name,
+                }
+            },
+            sale_company
+        );
+        if (resp.length >= 1) {
+            for (let item of resp) {
+                if (item.Code.indexOf('-') > 0) {
+                    if (item.Code.split('-')[1] === sale_company.tplus_market_code) {
+                        ret = item.Code;
+                    }
                 }
             }
         }
+    } catch (error) {
+        console.error('get_partner_code failed:', error && error.message ? error.message : error);
     }
+
     return ret;
 }
 
@@ -187,14 +173,12 @@ async function group_order_by_partner_code(plans) {
         const is_direct = plan.stuff.stuff_code[0] == '|';
         const inv_code = get_inv_code_from_stuff(plan.stuff.stuff_code);
         let plan_time = plan.plan_time;
-        if (is_buy)
-        {
+        if (is_buy) {
             let tmp_time = moment(plan.p_time);
             if (tmp_time.hour() < 8) {
                 plan_time = tmp_time.subtract(1, 'day').format('YYYY-MM-DD');
             }
-            else
-            {
+            else {
                 plan_time = tmp_time.format('YYYY-MM-DD');
             }
         }
@@ -244,8 +228,8 @@ async function push_buy_settle(buy_groups, host_company) {
                 },
                 VoucherDate: one_company_group.plan_time,
                 RDRecordDetails: [],
-                Department:{
-                    Code:host_company.tplus_buy_dep_code,
+                Department: {
+                    Code: host_company.tplus_buy_dep_code,
                 },
             }
         }
@@ -409,13 +393,10 @@ async function customer_saled_by_factory(host_company, customer_company) {
 }
 async function push_sale_settle(sale_groups, host_company) {
     const sq = db_opt.get_sq();
-    let parent_company = await host_company.getParent_group_company();
-    let f2s_sale_pc = await get_partner_code(host_company, parent_company);
-    let f2s_buy_pc = await get_partner_code(parent_company, host_company);
     for (let one_company_group of sale_groups) {
         let customer_company = await sq.models.company.findByPk(one_company_group.company_id);
+        let f2c_sale_pc = await get_partner_code(host_company, customer_company);
         if (one_company_group.is_direct) {
-            let f2c_sale_pc = await get_partner_code(host_company, customer_company);
             try {
                 let resp_direct = await private_req2tplus(
                     "POST",
@@ -436,64 +417,23 @@ async function push_sale_settle(sale_groups, host_company) {
             }
         }
         else {
-            let factory_sale = await customer_saled_by_factory(host_company, customer_company);
-            if (factory_sale) {
-                let f2c_sale_pc = await get_partner_code(host_company, customer_company);
-                try {
-                    let resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
-                        {},
-                        make_sale_body(host_company, f2c_sale_pc, one_company_group.plans, false, null, host_company.tplus_self_dep_code, one_company_group.plan_time),
-                        host_company
-                    );
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = true;
-                        plan.execute_result = '推送成功';
-                    })
-                }
-                catch (e) {
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = false;
-                        plan.execute_result = e.err_msg;
-                    })
-                }
-
-            }
-            else {
-                let s2c_sale_pc = await get_partner_code(parent_company, customer_company);
-                try {
-                    let first_resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
-                        {},
-                        make_sale_body(host_company, f2s_sale_pc, one_company_group.plans, false, null, host_company.tplus_self_dep_code, one_company_group.plan_time),
-                        host_company
-                    );
-                    let second_resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/purchaseReceive/Create",
-                        {},
-                        make_buy_body(parent_company, f2s_buy_pc, one_company_group.plans, host_company.tplus_dep_code, one_company_group.plan_time),
-                        parent_company
-                    );
-                    let third_resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
-                        {},
-                        make_sale_body(parent_company, s2c_sale_pc, one_company_group.plans, false, null, host_company.tplus_dep_code, one_company_group.plan_time),
-                        parent_company
-                    );
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = true;
-                        plan.execute_result = '推送成功';
-                    })
-                } catch (e) {
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = false;
-                        plan.execute_result = e.err_msg;
-                    })
-                }
+            try {
+                let first_resp = await private_req2tplus(
+                    "POST",
+                    "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
+                    {},
+                    make_sale_body(host_company, f2c_sale_pc, one_company_group.plans, false, null, host_company.tplus_self_dep_code, one_company_group.plan_time),
+                    host_company
+                );
+                one_company_group.plans.forEach(plan => {
+                    plan.tplus_success = true;
+                    plan.execute_result = '推送成功';
+                })
+            } catch (e) {
+                one_company_group.plans.forEach(plan => {
+                    plan.tplus_success = false;
+                    plan.execute_result = e.err_msg;
+                })
             }
         }
     }
