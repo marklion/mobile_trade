@@ -115,6 +115,12 @@ module.exports = {
                             type: Array, mean: '货物', explain: {
                                 id: { type: Number, mean: '货物ID', example: 1 },
                                 name: { type: String, mean: '货物名称', example: '货物名称' },
+                                contract_stuff: {
+                                    type: Object, mean: '合同物料关联', explain: {
+                                        start_date: { type: String, mean: '物料开始日期', example: '2026-01-01' },
+                                        end_date: { type: String, mean: '物料结束日期', example: '2026-12-31' },
+                                    }
+                                },
                             }
                         },
                         rbac_users: {
@@ -245,12 +251,14 @@ module.exports = {
         },
         contract_add_stuff: {
             name: '合同添加货物',
-            description: '合同添加货物',
+            description: '合同添加货物或维护物料有效期',
             is_write: true,
             is_get_api: false,
             params: {
                 contract_id: { type: Number, have_to: true, mean: '合同ID', example: 1 },
                 stuff_id: { type: Number, have_to: true, mean: '货物ID', example: 1 },
+                start_date: { type: String, have_to: false, mean: '物料开始日期', example: '2026-01-01' },
+                end_date: { type: String, have_to: false, mean: '物料结束日期', example: '2026-12-31' },
             },
             result: {
                 result: { type: Boolean, mean: '结果', example: true }
@@ -261,7 +269,7 @@ module.exports = {
                 let contract = await db_opt.get_sq().models.contract.findByPk(body.contract_id);
                 let stuff = await db_opt.get_sq().models.stuff.findByPk(body.stuff_id);
                 if (contract && stuff && company && await company.hasBuy_contract(contract)) {
-                    await plan_lib.add_stuff_to_contract(stuff, contract);
+                    await plan_lib.add_stuff_to_contract(stuff, contract, body.start_date, body.end_date);
                     ret.result = true;
                 }
                 return ret;

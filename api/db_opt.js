@@ -618,6 +618,10 @@ let db_opt = {
             ticket_title: { type: DataTypes.STRING },
             ticket_prefix: { type: DataTypes.STRING },
         },
+        contract_stuff: {
+            start_date: { type: DataTypes.STRING, allowNull: true },
+            end_date: { type: DataTypes.STRING, allowNull: true },
+        },
     },
     make_associate: function (_sq) {
         _sq.models.rbac_user.belongsToMany(_sq.models.rbac_role, { through: 'rbac_user_role' });
@@ -640,8 +644,8 @@ let db_opt = {
         _sq.models.contract.belongsTo(_sq.models.company, { as: 'sale_company' });
         _sq.models.company.hasMany(_sq.models.contract, { as: 'buy_contracts', foreignKey: 'buyCompanyId' });
         _sq.models.company.hasMany(_sq.models.contract, { as: 'sale_contracts', foreignKey: 'saleCompanyId' });
-        _sq.models.stuff.belongsToMany(_sq.models.contract, { through: 'contract_stuff' });
-        _sq.models.contract.belongsToMany(_sq.models.stuff, { through: 'contract_stuff' });
+        _sq.models.stuff.belongsToMany(_sq.models.contract, { through: _sq.models.contract_stuff });
+        _sq.models.contract.belongsToMany(_sq.models.stuff, { through: _sq.models.contract_stuff });
         _sq.models.contract_discount_scheme.belongsTo(_sq.models.company);
         _sq.models.company.hasMany(_sq.models.contract_discount_scheme);
         _sq.models.contract.belongsTo(_sq.models.contract_discount_scheme, { as: 'discount_scheme', foreignKey: 'discountSchemeId', constraints: false });
@@ -889,8 +893,11 @@ let db_opt = {
             constraints: false,
         });
     },
-    // 各模型除 paranoid 外的额外 define 选项
+    // 各模型额外的 define 选项
     model_define_options: {
+        contract_stuff: {
+            paranoid: false,
+        },
         // 同一张现场检查表在同一个计划下只能有一行：唯一索引兜底并发补建，防止产生重复 fc_plan_table
         fc_plan_table: {
             indexes: [

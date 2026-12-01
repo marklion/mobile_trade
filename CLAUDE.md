@@ -76,7 +76,7 @@ some_method: {
 - 多租户：每个请求用 `rbac_lib.get_company_by_token(token)` / `get_user_by_token(token)` 解析租户；所有查询都要限定到该公司。跨公司操作（集团场景）通过显式的 `stat_context_company_id` 入参指定。鉴权 token 放在 `token` 请求头（20 天滑动有效期；`fixed` 用户永不过期）。
 
 ### 数据层（`api/db_opt.js`）——唯一事实来源
-所有 Sequelize 模型及其关联都集中定义在这一个文件里。**没有迁移文件**：启动时 `install()` 执行 `sequelize.sync({ alter: { drop: false } })`，所以改模型定义就会改线上表结构（只增列、不删列）。模型使用 `paranoid: true`（软删除）。DECIMAL 字段声明了 `get` 访问器（`getDecimalValue`），使其以 JS number 而非字符串返回。数据库配置来自环境变量 `DB_NAME/DB_USER/DB_PASS/DB_HOST`。业务逻辑位于 `api/lib/*_lib.js`（文件较大：`plan_lib.js`、`field_lib.js`、`cash_lib.js`、`rbac_lib.js`、`bidding_lib.js` 等）；模块层只是对 lib 的薄封装。
+所有 Sequelize 模型及其关联都集中定义在这一个文件里。**没有迁移文件**：启动时 `install()` 执行 `sequelize.sync({ alter: { drop: false } })`，所以改模型定义就会改线上表结构（只增列、不删列）。业务模型默认使用 `paranoid: true`（软删除）；`contract_stuff` 关联中间表通过 `model_define_options` 显式使用 `paranoid: false`，保持物理删除。DECIMAL 字段声明了 `get` 访问器（`getDecimalValue`），使其以 JS number 而非字符串返回。数据库配置来自环境变量 `DB_NAME/DB_USER/DB_PASS/DB_HOST`。业务逻辑位于 `api/lib/*_lib.js`（文件较大：`plan_lib.js`、`field_lib.js`、`cash_lib.js`、`rbac_lib.js`、`bidding_lib.js` 等）；模块层只是对 lib 的薄封装。
 
 ### 定制 / OEM 插件（`api/plugin/`）
 两个相互独立的扩展点，都通过 `all_plugin.get_plugin_by_name()` 按名字分发：

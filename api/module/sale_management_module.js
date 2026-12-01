@@ -526,6 +526,12 @@ module.exports = {
                             type: Array, mean: '货物', explain: {
                                 id: { type: Number, mean: '货物ID', example: 1 },
                                 name: { type: String, mean: '货物名称', example: '货物名称' },
+                                contract_stuff: {
+                                    type: Object, mean: '合同物料关联', explain: {
+                                        start_date: { type: String, mean: '物料开始日期', example: '2026-01-01' },
+                                        end_date: { type: String, mean: '物料结束日期', example: '2026-12-31' },
+                                    }
+                                },
                             }
                         },
                         company: {
@@ -602,12 +608,14 @@ module.exports = {
         },
         contract_add_stuff: {
             name: '合同添加货物',
-            description: '合同添加货物',
+            description: '合同添加货物或维护物料有效期',
             is_write: true,
             is_get_api: false,
             params: {
                 contract_id: { type: Number, have_to: true, mean: '合同ID', example: 1 },
                 stuff_id: { type: Number, have_to: true, mean: '货物ID', example: 1 },
+                start_date: { type: String, have_to: false, mean: '物料开始日期', example: '2026-01-01' },
+                end_date: { type: String, have_to: false, mean: '物料结束日期', example: '2026-12-31' },
                 stat_context_company_id: { type: Number, have_to: false, mean: '集团场景操作主体公司id', example: 1 },
             },
             result: {
@@ -616,7 +624,7 @@ module.exports = {
             func: async function (body, token) {
                 const { contract, stuff, can_operate } = await resolve_contract_stuff_operate_context(token, body);
                 if (can_operate) {
-                    await plan_lib.add_stuff_to_contract(stuff, contract);
+                    await plan_lib.add_stuff_to_contract(stuff, contract, body.start_date, body.end_date);
                 }
                 return { result: can_operate };
             },

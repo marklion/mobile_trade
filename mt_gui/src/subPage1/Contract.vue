@@ -107,8 +107,9 @@
                                 <view class="relation-group" v-if="item.stuff && item.stuff.length">
                                     <text class="relation-label">物料</text>
                                     <view class="chip-wrap">
-                                        <view class="chip removable" v-for="(single_stuff, s_index) in item.stuff" :key="'stuff-' + s_index">
-                                            <text class="chip-text">{{ single_stuff.name }}</text>
+                                        <view class="chip removable" v-for="(single_stuff, s_index) in item.stuff" :key="'stuff-' + s_index"
+                                            :data-cindex="c_index" :data-sindex="s_index" @click="on_chip_stuff_date">
+                                            <text class="chip-text">{{ single_stuff.name }}{{ format_stuff_date_suffix(single_stuff) }}</text>
                                             <view class="chip-close" :data-cindex="c_index" :data-sindex="s_index" @click.stop="on_chip_unstuff">
                                                 <fui-icon name="close" size="24" color="#9AA3B8"></fui-icon>
                                             </view>
@@ -237,6 +238,14 @@
             </list-show>
         </fui-list>
     </fui-bottom-popup>
+    <fui-modal width="600" title="物料有效期" :show="show_stuff_date_modal" @click="save_stuff_date" v-if="show_stuff_date_modal">
+        <fui-form ref="stuff_date_form" top="100">
+            <fui-input label="物料" borderTop disabled v-model="focus_stuff.name"></fui-input>
+            <fui-input label="开始日期" borderTop disabled placeholder="点击选择日期范围" v-model="stuff_date_form.start_date" @click="open_stuff_date_range"></fui-input>
+            <fui-input label="结束日期" borderTop disabled placeholder="点击选择日期范围" v-model="stuff_date_form.end_date" @click="open_stuff_date_range"></fui-input>
+        </fui-form>
+    </fui-modal>
+    <fui-date-picker range :show="show_stuff_date_range" type="3" :zIndex="1005" :value="stuff_date_form.start_date || current_date" :valueEnd="stuff_date_form.end_date || stuff_date_form.start_date || current_date" @change="set_stuff_date_range" @cancel="show_stuff_date_range = false"></fui-date-picker>
     <fui-modal width="600" :descr="'确定要取消' + focus_item.company.name + '关注' + focus_stuff.name + '吗？'" v-if="show_del_stuff" :show="show_del_stuff" @click="del_stuff">
     </fui-modal>
 
@@ -363,6 +372,14 @@ export default {
             show_add_auth: false,
             show_del_stuff: false,
             show_add_stuff: false,
+            show_stuff_date_modal: false,
+            show_stuff_date_range: false,
+            stuff_date_is_add: false,
+            current_date: utils.dateFormatter(new Date(), 'y-m-d', 4, false),
+            stuff_date_form: {
+                start_date: '',
+                end_date: '',
+            },
             show_date_range: false,
             company_name: '',
             show_add_contract: false,
@@ -968,11 +985,22 @@ export default {
             }
             this.show_del_stuff = false;
         },
+        format_stuff_date_suffix: function (item) {
+            const relation = item && item.contract_stuff;
+            if (!relation || !relation.start_date || !relation.end_date) {
+                return '';
+            }
+            return `（${relation.start_date} ~ ${relation.end_date}）`;
+        },
         add_stuff2contract: async function (item) {
             let req = {
                 contract_id: this.focus_item.id,
-                stuff_id: item.id
+                stuff_id: item.id,
             };
+            if (!this.stuff_date_is_add || this.stuff_date_form.start_date || this.stuff_date_form.end_date) {
+                req.start_date = this.stuff_date_form.start_date;
+                req.end_date = this.stuff_date_form.end_date;
+            }
             let url = '/sale_management/contract_add_stuff';
             if (this.cur_urls && this.cur_urls.buy_setting) {
                 url = "/buy_management/contract_add_stuff"
@@ -980,6 +1008,7 @@ export default {
             await this.$send_req(url, this.make_context_req(req, url, this.show_scope_switch, this.self_info && this.self_info.company_is_group === true, this.stat_context_company_id));
             uni.startPullDownRefresh();
             this.show_add_stuff = false;
+            this.show_stuff_date_modal = false;
         },
         add_stuff2contract_by_index: async function (e) {
             const index = e && typeof e.index === 'number' ? e.index : -1;
@@ -988,7 +1017,47 @@ export default {
                 uni.showToast({ title: '未找到物料，请重试', icon: 'none' });
                 return;
             }
-            await this.add_stuff2contract(item);
+            this.prepare_stuff_date(item, true);
+        },
+        prepare_stuff_date: function (item, reset_date = false) {
+            const relation = !reset_date && item.contract_stuff ? item.contract_stuff : {};
+            this.focus_stuff = item;
+            this.stuff_date_is_add = reset_date;
+            this.stuff_date_form = {
+                start_date: relation.start_date || '',
+                end_date: relation.end_date || '',
+            };
+            this.show_add_stuff = false;
+            this.show_stuff_date_modal = true;
+        },
+        save_stuff_date: async function (detail) {
+            if (detail.index == 1) {
+                const start_date = this.stuff_date_form.start_date;
+                const end_date = this.stuff_date_form.end_date;
+                if (this.focus_item.concern_stuff_date && (!start_date || !end_date)) {
+                    uni.showToast({ title: '请完整设置物料起止日期', icon: 'none' });
+                    return;
+                }
+                if ((start_date && !end_date) || (!start_date && end_date)) {
+                    uni.showToast({ title: '请完整设置物料起止日期', icon: 'none' });
+                    return;
+                }
+                if (start_date && start_date > end_date) {
+                    uni.showToast({ title: '开始日期不能晚于结束日期', icon: 'none' });
+                    return;
+                }
+                await this.add_stuff2contract(this.focus_stuff);
+            } else {
+                this.show_stuff_date_modal = false;
+            }
+        },
+        open_stuff_date_range: function () {
+            this.show_stuff_date_range = true;
+        },
+        set_stuff_date_range: function (e) {
+            this.show_stuff_date_range = false;
+            this.stuff_date_form.start_date = e.startDate.result;
+            this.stuff_date_form.end_date = e.endDate.result;
         },
         get_stuff: async function (pageNo, [cur_urls, make_context_req, show_scope_switch, company_is_group, stat_context_company_id]) {
             const buy_setting = !!(cur_urls && cur_urls.buy_setting);
@@ -1020,6 +1089,10 @@ export default {
         },
         prepare_add_stuff: function (item) {
             this.focus_item = item;
+            this.stuff_date_form = {
+                start_date: '',
+                end_date: '',
+            };
             this.show_add_stuff = true;
         },
         set_date_range: function (e) {
@@ -1096,6 +1169,20 @@ export default {
                 return null;
             }
             return item;
+        },
+        on_chip_stuff_date: function (e) {
+            const item = this.get_card_item(e);
+            if (!item) {
+                return;
+            }
+            const sindex = Number(e.currentTarget.dataset.sindex);
+            const single_stuff = (item.stuff || [])[sindex];
+            if (!single_stuff) {
+                uni.showToast({ title: '未找到物料，请重试', icon: 'none' });
+                return;
+            }
+            this.focus_item = item;
+            this.prepare_stuff_date(single_stuff);
         },
         on_chip_unstuff: function (e) {
             const item = this.get_card_item(e);

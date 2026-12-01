@@ -54,6 +54,12 @@ module.exports = {
                             type: Array, mean: '货物', explain: {
                                 id: { type: Number, mean: '货物ID', example: 1 },
                                 name: { type: String, mean: '货物名称', example: '货物名称' },
+                                contract_stuff: {
+                                    type: Object, mean: '合同物料关联', explain: {
+                                        start_date: { type: String, mean: '物料开始日期', example: '2026-01-01' },
+                                        end_date: { type: String, mean: '物料结束日期', example: '2026-12-31' },
+                                    }
+                                },
                             }
                         },
                         company: {

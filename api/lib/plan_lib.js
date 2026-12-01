@@ -266,10 +266,31 @@ module.exports = {
         }
         await contract.save();
     },
-    add_stuff_to_contract: async function (_stuff, _contract) {
+    add_stuff_to_contract: async function (_stuff, _contract, _start_date, _end_date) {
+        const start_date = _start_date || null;
+        const end_date = _end_date || null;
+        if (_contract.concern_stuff_date && (!start_date || !end_date)) {
+            throw { err_msg: '合同已启用物料独立有效期，请完整设置起止日期' };
+        }
+        if ((start_date && !end_date) || (!start_date && end_date)) {
+            throw { err_msg: '请完整设置物料起止日期' };
+        }
+        if (start_date && (!moment(start_date, 'YYYY-MM-DD', true).isValid() || !moment(end_date, 'YYYY-MM-DD', true).isValid())) {
+            throw { err_msg: '物料起止日期格式应为YYYY-MM-DD' };
+        }
+        if (start_date && start_date > end_date) {
+            throw { err_msg: '物料开始日期不能晚于结束日期' };
+        }
         let exist_stuffs = await _contract.getStuff({ where: { id: _stuff.id } });
         if (exist_stuffs.length == 0) {
-            await _contract.addStuff(_stuff);
+            await _contract.addStuff(_stuff, { through: { start_date, end_date } });
+        } else if (_start_date !== undefined || _end_date !== undefined) {
+            await db_opt.get_sq().models.contract_stuff.update({ start_date, end_date }, {
+                where: {
+                    contractId: _contract.id,
+                    stuffId: _stuff.id,
+                },
+            });
         }
     },
     del_stuff_from_contract: async function (_stuff, _contract) {
