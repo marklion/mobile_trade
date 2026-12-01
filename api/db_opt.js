@@ -272,6 +272,7 @@ let db_opt = {
             end_time: { type: DataTypes.STRING },
             number: { type: DataTypes.STRING },
             customer_code: { type: DataTypes.STRING },
+            concern_stuff_date: { type: DataTypes.BOOLEAN, defaultValue: false },
         },
         plan_history: {
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },

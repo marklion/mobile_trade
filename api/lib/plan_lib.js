@@ -229,7 +229,7 @@ module.exports = {
             ]
         });
     },
-    make_contract: async function (_buy_company, _sale_company, being_time, end_time, number, customer_code) {
+    make_contract: async function (_buy_company, _sale_company, being_time, end_time, number, customer_code, concern_stuff_date) {
         let sq = db_opt.get_sq();
         let exist_contract = await _buy_company.getBuy_contracts({ where: { saleCompanyId: _sale_company.id } });
         if (exist_contract.length != 0) {
@@ -242,6 +242,7 @@ module.exports = {
             end_time: end_time,
             number: number,
             customer_code: customer_code,
+            concern_stuff_date: concern_stuff_date === true,
         });
         await new_contract.setBuy_company(_buy_company);
         await new_contract.setSale_company(_sale_company);
@@ -253,13 +254,16 @@ module.exports = {
         await contract.removeStuff();
         await contract.destroy();
     },
-    update_contract: async function (contract_id, being_time, end_time, number, customer_code) {
+    update_contract: async function (contract_id, being_time, end_time, number, customer_code, concern_stuff_date) {
         let sq = db_opt.get_sq();
         let contract = await sq.models.contract.findByPk(contract_id);
         contract.begin_time = being_time;
         contract.end_time = end_time;
         contract.number = number;
         contract.customer_code = customer_code;
+        if (concern_stuff_date === true || concern_stuff_date === false) {
+            contract.concern_stuff_date = concern_stuff_date;
+        }
         await contract.save();
     },
     add_stuff_to_contract: async function (_stuff, _contract) {

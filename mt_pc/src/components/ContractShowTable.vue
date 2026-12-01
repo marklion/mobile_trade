@@ -41,6 +41,13 @@
                         </div>
                     </template>
                 </el-table-column>
+                <el-table-column label="物料有效期" min-width="110">
+                    <template slot-scope="scope">
+                        <el-tag :type="scope.row.concern_stuff_date ? 'success' : 'info'">
+                            {{ scope.row.concern_stuff_date ? '分开设置' : '统一设置' }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
                 <el-table-column v-if="!is_buy" label="余额" min-width="130">
                     <template slot-scope="scope">
                         <div>
@@ -158,6 +165,9 @@
             </el-form-item>
             <el-form-item label="客商编号">
                 <el-input v-model="contract_edit_body.customer_code"></el-input>
+            </el-form-item>
+            <el-form-item label="物料有效期">
+                <el-switch v-model="contract_edit_body.concern_stuff_date" active-text="分开设置" inactive-text="统一设置"></el-switch>
             </el-form-item>
         </el-form>
         <span slot="footer">
@@ -310,6 +320,7 @@ export default {
                 number: '',
                 customer_id: 0,
                 customer_code: '',
+                concern_stuff_date: false,
             },
             show_charge_diag: false,
             show_history_drawer: false,
@@ -609,6 +620,7 @@ export default {
                 number: '',
                 customer_id: 0,
                 customer_code: '',
+                concern_stuff_date: false,
             };
         },
         prepare_update_contract: function (contract) {
@@ -619,6 +631,7 @@ export default {
                 end_time: contract.end_time,
                 number: contract.number,
                 customer_code: contract.customer_code,
+                concern_stuff_date: contract.concern_stuff_date === true,
                 contract_id: contract.id,
             };
         },

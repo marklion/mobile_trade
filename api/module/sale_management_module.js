@@ -266,6 +266,7 @@ module.exports = {
                 end_time: { type: String, have_to: false, mean: '结束时间', example: '2020-01-01 12:00:00' },
                 number: { type: String, have_to: false, mean: '合同号', example: 1 },
                 customer_code: { type: String, have_to: false, mean: '客户合同号', example: 1 },
+                concern_stuff_date: { type: Boolean, have_to: false, mean: '是否分开设置物料有效期', example: false },
                 stat_context_company_id: { type: Number, have_to: false, mean: '集团场景操作主体公司id', example: 1 },
             },
             result: {
@@ -284,7 +285,7 @@ module.exports = {
                 if (!can_update) {
                     throw { err_msg: '无权限' };
                 }
-                await plan_lib.update_contract(body.contract_id, body.begin_time, body.end_time, body.number, body.customer_code);
+                await plan_lib.update_contract(body.contract_id, body.begin_time, body.end_time, body.number, body.customer_code, body.concern_stuff_date);
                 return { result: true };
             },
         },
@@ -299,6 +300,7 @@ module.exports = {
                 end_time: { type: String, have_to: false, mean: '结束时间', example: '2020-01-01 12:00:00' },
                 number: { type: String, have_to: false, mean: '合同号', example: 1 },
                 customer_code: { type: String, have_to: false, mean: '客户合同号', example: 1 },
+                concern_stuff_date: { type: Boolean, have_to: false, mean: '是否分开设置物料有效期', example: false },
                 stat_context_company_id: { type: Number, have_to: false, mean: '集团场景操作主体公司id', example: 1 },
             },
             result: {
@@ -309,7 +311,7 @@ module.exports = {
                 let sale_company = await resolve_contract_context_company(token, body.stat_context_company_id, true);
                 let buy_company = await db_opt.get_sq().models.company.findByPk(body.customer_id);
                 if (buy_company && sale_company) {
-                    ret = await plan_lib.make_contract(buy_company, sale_company, body.begin_time, body.end_time, body.number, body.customer_code);
+                    ret = await plan_lib.make_contract(buy_company, sale_company, body.begin_time, body.end_time, body.number, body.customer_code, body.concern_stuff_date);
                     ret.contract_id = ret.id;
                 }
                 return ret;
@@ -518,6 +520,7 @@ module.exports = {
                         end_time: { type: String, mean: '结束时间', example: '2020-01-01 12:00:00' },
                         number: { type: String, mean: '合同号', example: "abc" },
                         customer_code: { type: String, mean: '客户合同号', example: "sss" },
+                        concern_stuff_date: { type: Boolean, mean: '是否分开设置物料有效期', example: false },
                         expired: { type: Boolean, mean: '是否过期', example: false },
                         stuff: {
                             type: Array, mean: '货物', explain: {

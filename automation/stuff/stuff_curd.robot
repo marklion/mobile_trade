@@ -55,6 +55,30 @@ Contract Maintain
     ${found_contracts}  Req Get to Server  /buy_management/contract_get  ${sc_admin_token}  contracts
     Length Should Be  ${found_contracts}  1
 
+Contract Stuff Date Config
+    [Teardown]  Contract Reset
+    ${sale_req}  Create Dictionary  customer_id=${buy_company1}[id]  concern_stuff_date=${True}
+    ${sale_created}  Req to Server  /sale_management/contract_make  ${sc_admin_token}  ${sale_req}
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${sale_req}
+    Should Be Equal  ${sale_contract}[concern_stuff_date]  ${True}
+    ${update_req}  Create Dictionary  contract_id=${sale_created}[contract_id]  concern_stuff_date=${False}
+    Req to Server  /sale_management/contract_update  ${sc_admin_token}  ${update_req}
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${sale_req}
+    Should Be Equal  ${sale_contract}[concern_stuff_date]  ${False}
+    ${update_req}  Create Dictionary  contract_id=${sale_created}[contract_id]
+    Req to Server  /sale_management/contract_update  ${sc_admin_token}  ${update_req}
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${sale_req}
+    Should Be Equal  ${sale_contract}[concern_stuff_date]  ${False}
+
+    ${buy_req}  Create Dictionary  supplier_id=${buy_company1}[id]  concern_stuff_date=${True}
+    ${buy_created}  Req to Server  /buy_management/contract_make  ${sc_admin_token}  ${buy_req}
+    ${buy_contract}  Req to Server  /buy_management/get_contract_by_supplier  ${sc_admin_token}  ${buy_req}
+    Should Be Equal  ${buy_contract}[concern_stuff_date]  ${True}
+    ${update_req}  Create Dictionary  contract_id=${buy_created}[contract_id]  concern_stuff_date=${False}
+    Req to Server  /buy_management/contract_update  ${sc_admin_token}  ${update_req}
+    ${buy_contract}  Req to Server  /buy_management/get_contract_by_supplier  ${sc_admin_token}  ${buy_req}
+    Should Be Equal  ${buy_contract}[concern_stuff_date]  ${False}
+
 Stuff For Buy
     [Teardown]  Run Keywords  Contract Reset  AND  Stuff Reset
     Add A Company As Supplier  ${buy_company1}[id]

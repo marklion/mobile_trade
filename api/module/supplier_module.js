@@ -25,6 +25,7 @@ module.exports = {
                         begin_time: { type: String, mean: '开始时间', example: '2020-01-01 12:00:00' },
                         end_time: { type: String, mean: '结束时间', example: '2020-01-01 12:00:00' },
                         number: { type: String, mean: '合同号', example: "abc" },
+                        concern_stuff_date: { type: Boolean, mean: '是否分开设置物料有效期', example: false },
                         expired:{type:Boolean,mean:'是否过期',example:false},
                         company: {
                             type: Object, mean: '采购公司', explain: {

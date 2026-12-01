@@ -81,6 +81,9 @@
                                     <text class="meta-dot" v-if="item.number && item.customer_code">·</text>
                                     <text class="meta-line-text code" v-if="item.customer_code">编码 {{ item.customer_code }}</text>
                                 </view>
+                                <view class="meta-line">
+                                    <text class="meta-line-text">物料有效期 {{ item.concern_stuff_date ? '分开设置' : '统一设置' }}</text>
+                                </view>
                                 <view class="meta-line" v-if="show_scope_switch && !(item.contract_stuff_schemes && item.contract_stuff_schemes.length)">
                                     <text class="meta-line-text">方案 {{ item.discount_scheme ? item.discount_scheme.name : '无' }}</text>
                                 </view>
@@ -196,6 +199,10 @@
             <fui-input label="结束时间" borderTop disabled placeholder="点击选择时间范围" v-model="new_contract.end_time" @click="open_date_range"></fui-input>
             <fui-input label="客商编码" borderTop placeholder="请输入客商编码" v-model="new_contract.customer_code"></fui-input>
             <fui-input label="合同编号" borderTop placeholder="请输入合同编号" v-model="new_contract.number"></fui-input>
+            <fui-form-item label="物料有效期">
+                <u-switch v-model="new_contract.concern_stuff_date"></u-switch>
+                <text style="margin-left: 16rpx;">{{ new_contract.concern_stuff_date ? '分开设置' : '统一设置' }}</text>
+            </fui-form-item>
         </fui-form>
     </fui-modal>
     <fui-modal width="600" :show="show_add_contract" @click="add_contract" v-if="show_add_contract">
@@ -205,6 +212,10 @@
             <fui-input label="结束时间" borderTop disabled placeholder="点击选择时间范围" v-model="new_contract.end_time" @click="open_date_range"></fui-input>
             <fui-input label="客商编码" borderTop placeholder="请输入客商编码" v-model="new_contract.customer_code"></fui-input>
             <fui-input label="合同编号" borderTop placeholder="请输入合同编号" v-model="new_contract.number"></fui-input>
+            <fui-form-item label="物料有效期">
+                <u-switch v-model="new_contract.concern_stuff_date"></u-switch>
+                <text style="margin-left: 16rpx;">{{ new_contract.concern_stuff_date ? '分开设置' : '统一设置' }}</text>
+            </fui-form-item>
         </fui-form>
     </fui-modal>
     <fui-bottom-popup :show="show_customers" @close="show_customers= false">
@@ -370,6 +381,7 @@ export default {
                 number: '',
                 customer_id: 0,
                 customer_code: '',
+                concern_stuff_date: false,
             },
             cur_urls: {
                 get_url: '',
@@ -883,7 +895,14 @@ export default {
         },
         prepare_update: function (item) {
             this.show_update_contract = true;
-            this.new_contract.contract_id = item.id;
+            this.new_contract = {
+                begin_time: item.begin_time || '',
+                end_time: item.end_time || '',
+                number: item.number || '',
+                customer_code: item.customer_code || '',
+                concern_stuff_date: item.concern_stuff_date === true,
+                contract_id: item.id,
+            };
         },
         unauth_user: async function (detail) {
             if (detail.index == 1) {
@@ -1159,6 +1178,15 @@ export default {
             }
         },
         open_add_contract: function () {
+            this.company_name = '';
+            this.new_contract = {
+                begin_time: '',
+                end_time: '',
+                number: '',
+                customer_id: 0,
+                customer_code: '',
+                concern_stuff_date: false,
+            };
             this.show_add_contract = true;
         },
         open_date_range: function () {
