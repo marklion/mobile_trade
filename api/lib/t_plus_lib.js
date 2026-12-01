@@ -120,25 +120,6 @@ function stringify_buy_stuff_prices(prices) {
     return JSON.stringify(parse_buy_stuff_prices(prices));
 }
 
-function apply_buy_stuff_prices(plans, stuff_prices) {
-    const price_map = new Map();
-    parse_buy_stuff_prices(stuff_prices).forEach((item) => {
-        price_map.set(item.stuff_id, item.price);
-    });
-    plans.forEach((plan) => {
-        const stuff_id = Number(plan.stuffId);
-        if (price_map.has(stuff_id)) {
-            const price = price_map.get(stuff_id);
-            if (typeof plan.setDataValue === 'function') {
-                plan.setDataValue('unit_price', price);
-            } else {
-                plan.unit_price = price;
-            }
-        }
-    });
-    return plans;
-}
-
 function get_buy_settle_price(stuff_prices, stuff_id, fallback_price) {
     const price_map = new Map();
     parse_buy_stuff_prices(stuff_prices).forEach((item) => {
@@ -436,64 +417,24 @@ async function push_sale_settle(sale_groups, host_company) {
             }
         }
         else {
-            let factory_sale = await customer_saled_by_factory(host_company, customer_company);
-            if (factory_sale) {
-                let f2c_sale_pc = await get_partner_code(host_company, customer_company);
-                try {
-                    let resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
-                        {},
-                        make_sale_body(host_company, f2c_sale_pc, one_company_group.plans, false, null, host_company.tplus_self_dep_code, one_company_group.plan_time),
-                        host_company
-                    );
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = true;
-                        plan.execute_result = '推送成功';
-                    })
-                }
-                catch (e) {
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = false;
-                        plan.execute_result = e.err_msg;
-                    })
-                }
-
-            }
-            else {
-                let s2c_sale_pc = await get_partner_code(parent_company, customer_company);
-                try {
-                    let first_resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
-                        {},
-                        make_sale_body(host_company, f2s_sale_pc, one_company_group.plans, false, null, host_company.tplus_self_dep_code, one_company_group.plan_time),
-                        host_company
-                    );
-                    let second_resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/purchaseReceive/Create",
-                        {},
-                        make_buy_body(parent_company, f2s_buy_pc, one_company_group.plans, host_company.tplus_dep_code, one_company_group.plan_time),
-                        parent_company
-                    );
-                    let third_resp = await private_req2tplus(
-                        "POST",
-                        "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
-                        {},
-                        make_sale_body(parent_company, s2c_sale_pc, one_company_group.plans, false, null, host_company.tplus_dep_code, one_company_group.plan_time),
-                        parent_company
-                    );
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = true;
-                        plan.execute_result = '推送成功';
-                    })
-                } catch (e) {
-                    one_company_group.plans.forEach(plan => {
-                        plan.tplus_success = false;
-                        plan.execute_result = e.err_msg;
-                    })
-                }
+            let s2c_sale_pc = await get_partner_code(parent_company, customer_company);
+            try {
+                let first_resp = await private_req2tplus(
+                    "POST",
+                    "https://openapi.chanjet.com/tplus/api/v2/saleDispatch/Create",
+                    {},
+                    make_sale_body(host_company, s2c_sale_pc, one_company_group.plans, false, null, host_company.tplus_self_dep_code, one_company_group.plan_time),
+                    host_company
+                );
+                one_company_group.plans.forEach(plan => {
+                    plan.tplus_success = true;
+                    plan.execute_result = '推送成功';
+                })
+            } catch (e) {
+                one_company_group.plans.forEach(plan => {
+                    plan.tplus_success = false;
+                    plan.execute_result = e.err_msg;
+                })
             }
         }
     }
