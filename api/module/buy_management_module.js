@@ -21,6 +21,7 @@ module.exports = {
                 end_time: { type: String, have_to: false, mean: '结束时间', example: '2020-01-01 12:00:00' },
                 number: { type: String, have_to: false, mean: '合同号', example: 1 },
                 customer_code: { type: String, have_to: false, mean: '供应商合同号', example: 1 },
+                concern_stuff_date: { type: Boolean, have_to: false, mean: '是否分开设置物料有效期', example: false },
             },
             result: {
                 contract_id: { type: Number, mean: '合同ID', example: 1 }
@@ -30,7 +31,7 @@ module.exports = {
                 let buy_company = await rbac_lib.get_company_by_token(token);
                 let sale_company = await db_opt.get_sq().models.company.findByPk(body.supplier_id);
                 if (buy_company && sale_company) {
-                    ret = await plan_lib.make_contract(buy_company, sale_company, body.begin_time, body.end_time, body.number, body.customer_code);
+                    ret = await plan_lib.make_contract(buy_company, sale_company, body.begin_time, body.end_time, body.number, body.customer_code, body.concern_stuff_date);
                     ret.contract_id = ret.id;
                 }
                 return ret;
@@ -101,6 +102,7 @@ module.exports = {
                         end_time: { type: String, mean: '结束时间', example: '2020-01-01 12:00:00' },
                         number: { type: String, mean: '合同号', example: "abc" },
                         customer_code: { type: String, mean: '客户合同号', example: "sss" },
+                        concern_stuff_date: { type: Boolean, mean: '是否分开设置物料有效期', example: false },
                         expired: { type: Boolean, mean: '是否过期', example: false },
                         company: {
                             type: Object, mean: '销售公司', explain: {
@@ -113,6 +115,12 @@ module.exports = {
                             type: Array, mean: '货物', explain: {
                                 id: { type: Number, mean: '货物ID', example: 1 },
                                 name: { type: String, mean: '货物名称', example: '货物名称' },
+                                contract_stuff: {
+                                    type: Object, mean: '合同物料关联', explain: {
+                                        start_date: { type: String, mean: '物料开始日期', example: '2026-01-01' },
+                                        end_date: { type: String, mean: '物料结束日期', example: '2026-12-31' },
+                                    }
+                                },
                             }
                         },
                         rbac_users: {
@@ -243,12 +251,14 @@ module.exports = {
         },
         contract_add_stuff: {
             name: '合同添加货物',
-            description: '合同添加货物',
+            description: '合同添加货物或维护物料有效期',
             is_write: true,
             is_get_api: false,
             params: {
                 contract_id: { type: Number, have_to: true, mean: '合同ID', example: 1 },
                 stuff_id: { type: Number, have_to: true, mean: '货物ID', example: 1 },
+                start_date: { type: String, have_to: false, mean: '物料开始日期', example: '2026-01-01' },
+                end_date: { type: String, have_to: false, mean: '物料结束日期', example: '2026-12-31' },
             },
             result: {
                 result: { type: Boolean, mean: '结果', example: true }
@@ -259,7 +269,7 @@ module.exports = {
                 let contract = await db_opt.get_sq().models.contract.findByPk(body.contract_id);
                 let stuff = await db_opt.get_sq().models.stuff.findByPk(body.stuff_id);
                 if (contract && stuff && company && await company.hasBuy_contract(contract)) {
-                    await plan_lib.add_stuff_to_contract(stuff, contract);
+                    await plan_lib.add_stuff_to_contract(stuff, contract, body.start_date, body.end_date);
                     ret.result = true;
                 }
                 return ret;

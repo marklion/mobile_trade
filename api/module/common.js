@@ -158,6 +158,7 @@ module.exports = {
             end_time: { type: String, have_to: false, mean: '结束时间', example: '2020-01-01 12:00:00' },
             number: { type: String, have_to: false, mean: '合同号', example: 1 },
             customer_code: { type: String, have_to: false, mean: '客户合同号', example: 1 },
+            concern_stuff_date: { type: Boolean, have_to: false, mean: '是否分开设置物料有效期', example: false },
         },
         result: {
             result: { type: Boolean, mean: '结果', example: true }
@@ -166,7 +167,7 @@ module.exports = {
             let company = await rbac_lib.get_company_by_token(token);
             let contract = await db_opt.get_sq().models.contract.findByPk(body.contract_id);
             if (await company.hasBuy_contract(contract) || await company.hasSale_contract(contract)) {
-                await plan_lib.update_contract(body.contract_id, body.begin_time, body.end_time, body.number, body.customer_code);
+                await plan_lib.update_contract(body.contract_id, body.begin_time, body.end_time, body.number, body.customer_code, body.concern_stuff_date);
             }
             else {
                 throw { err_msg: '无权限' };
@@ -313,6 +314,7 @@ module.exports = {
         end_time: { type: String, mean: '结束时间', example: '2020-01-01 12:00:00' },
         number: { type: String, mean: '合同号', example: "abc" },
         customer_code: { type: String, mean: '客户合同号', example: "sss" },
+        concern_stuff_date: { type: Boolean, mean: '是否分开设置物料有效期', example: false },
         rbac_users: {
             type: Array, mean: '授权用户', explain: {
                 id: { type: Number, mean: '用户ID', example: 1 },

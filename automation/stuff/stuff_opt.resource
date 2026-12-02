@@ -133,6 +133,11 @@ Update A Sale Contract
     Set To Dictionary  ${update_info}  contract_id=${contract_id}
     Req to Server  /sale_management/contract_update  ${sc_admin_token}  ${update_info}
 
+Set Contract Expiration Check
+    [Arguments]  ${enable}
+    ${req}  Create Dictionary  check_contract_expiration=${enable}
+    Req to Server  /stuff/set_check_contract_expiration  ${sc_admin_token}  ${req}
+
 Update A Buy Contract
     [Arguments]  ${contract_id}  &{update_info}
     Set To Dictionary  ${update_info}  contract_id=${contract_id}

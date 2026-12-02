@@ -41,6 +41,13 @@
                         </div>
                     </template>
                 </el-table-column>
+                <el-table-column label="物料有效期" min-width="110">
+                    <template slot-scope="scope">
+                        <el-tag :type="scope.row.concern_stuff_date ? 'success' : 'info'">
+                            {{ scope.row.concern_stuff_date ? '分开设置' : '统一设置' }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
                 <el-table-column v-if="!is_buy" label="余额" min-width="130">
                     <template slot-scope="scope">
                         <div>
@@ -52,7 +59,7 @@
                         </div>
                     </template>
                 </el-table-column>
-                <el-table-column label="关联物料" min-width="220">
+                <el-table-column label="关联物料" min-width="260">
                         <template slot-scope="scope">
                             <div v-if="scope.row.stuff" class="contract-stuff-list">
                                 <div v-for="single_stuff in format_linked_stuff_list(scope.row.stuff)"
@@ -60,13 +67,15 @@
                                     <template v-if="single_stuff.company_name">
                                         <div class="contract-stuff-company">{{ single_stuff.company_name }}</div>
                                         <el-tag :closable="is_motive" type="primary" class="contract-stuff-tag"
-                                            @close="handle_stuff_close(scope.row, single_stuff)">
-                                            {{ single_stuff.stuff_name }}
+                                            @click="prepare_update_stuff_date(scope.row, single_stuff)"
+                                            @close.stop="handle_stuff_close(scope.row, single_stuff)">
+                                            {{ single_stuff.stuff_name }}{{ format_stuff_date_suffix(single_stuff) }}
                                         </el-tag>
                                     </template>
                                     <el-tag v-else :closable="is_motive" type="primary" class="contract-stuff-tag"
-                                        @close="handle_stuff_close(scope.row, single_stuff)">
-                                        {{ single_stuff.display_name }}
+                                        @click="prepare_update_stuff_date(scope.row, single_stuff)"
+                                        @close.stop="handle_stuff_close(scope.row, single_stuff)">
+                                        {{ single_stuff.display_name }}{{ format_stuff_date_suffix(single_stuff) }}
                                     </el-tag>
                                 </div>
                             </div>
@@ -125,18 +134,31 @@
     </page-content>
     <el-image-viewer v-if="show_pics" :on-close="close_preview" :url-list="pics">
     </el-image-viewer>
-    <el-dialog title="新增物料" :visible.sync="show_add_stuff" width="30%">
-        <select-search
-            v-if="show_add_stuff"
-            :key="stuff_selector_key"
-            body_key="stuff"
-            :req_body="contract_req_body"
-            :get_url="stuff_select_url"
-            item_label="name"
-            item_value="id"
-            :permission_array="stuff_select_url === '/sale_management/get_stuff_for_contract' ? ['sale_management'] : ['stuff']"
-            v-model="selected_stuff_id"
-        ></select-search>
+    <el-dialog :title="is_update_stuff_date ? '设置物料有效期' : '新增物料'" :visible.sync="show_add_stuff" width="40%">
+        <el-form label-width="80px">
+            <el-form-item v-if="!is_update_stuff_date" label="物料">
+                <select-search
+                    v-if="show_add_stuff"
+                    :key="stuff_selector_key"
+                    body_key="stuff"
+                    :req_body="contract_req_body"
+                    :get_url="stuff_select_url"
+                    item_label="name"
+                    item_value="id"
+                    :permission_array="stuff_select_url === '/sale_management/get_stuff_for_contract' ? ['sale_management'] : ['stuff']"
+                    v-model="selected_stuff_id"
+                ></select-search>
+            </el-form-item>
+            <el-form-item v-else label="物料">
+                <el-input v-model="selected_stuff_name" disabled></el-input>
+            </el-form-item>
+            <el-form-item label="开始日期">
+                <el-date-picker value-format="yyyy-MM-dd" v-model="stuff_start_date" type="date" placeholder="选择日期"></el-date-picker>
+            </el-form-item>
+            <el-form-item label="结束日期">
+                <el-date-picker value-format="yyyy-MM-dd" v-model="stuff_end_date" type="date" placeholder="选择日期"></el-date-picker>
+            </el-form-item>
+        </el-form>
         <span slot="footer">
             <el-button @click="show_add_stuff = false">取 消</el-button>
             <el-button type="primary" @click="do_add_stuff">确 定</el-button>
@@ -158,6 +180,9 @@
             </el-form-item>
             <el-form-item label="客商编号">
                 <el-input v-model="contract_edit_body.customer_code"></el-input>
+            </el-form-item>
+            <el-form-item label="物料有效期">
+                <el-switch v-model="contract_edit_body.concern_stuff_date" active-text="分开设置" inactive-text="统一设置"></el-switch>
             </el-form-item>
         </el-form>
         <span slot="footer">
@@ -302,14 +327,19 @@ export default {
             is_update: false,
             filter_string: '',
             show_add_stuff: false,
+            is_update_stuff_date: false,
             focus_contract: {},
             selected_stuff_id: 0,
+            selected_stuff_name: '',
+            stuff_start_date: '',
+            stuff_end_date: '',
             contract_edit_body: {
                 begin_time: '',
                 end_time: '',
                 number: '',
                 customer_id: 0,
                 customer_code: '',
+                concern_stuff_date: false,
             },
             show_charge_diag: false,
             show_history_drawer: false,
@@ -609,6 +639,7 @@ export default {
                 number: '',
                 customer_id: 0,
                 customer_code: '',
+                concern_stuff_date: false,
             };
         },
         prepare_update_contract: function (contract) {
@@ -619,6 +650,7 @@ export default {
                 end_time: contract.end_time,
                 number: contract.number,
                 customer_code: contract.customer_code,
+                concern_stuff_date: contract.concern_stuff_date === true,
                 contract_id: contract.id,
             };
         },
@@ -660,11 +692,38 @@ export default {
                 this.$refs.contracts.refresh(1);
             });
         },
+        format_stuff_date_suffix: function (stuff) {
+            const relation = stuff && stuff.contract_stuff;
+            if (!relation || !relation.start_date || !relation.end_date) {
+                return '';
+            }
+            return `（${relation.start_date} ~ ${relation.end_date}）`;
+        },
         do_add_stuff: async function () {
+            if (!this.selected_stuff_id) {
+                this.$message.warning('请选择物料');
+                return;
+            }
+            if (this.focus_contract.concern_stuff_date && (!this.stuff_start_date || !this.stuff_end_date)) {
+                this.$message.warning('合同已启用物料独立有效期，请完整设置起止日期');
+                return;
+            }
+            if ((this.stuff_start_date && !this.stuff_end_date) || (!this.stuff_start_date && this.stuff_end_date)) {
+                this.$message.warning('请完整设置物料起止日期');
+                return;
+            }
+            if (this.stuff_start_date && this.stuff_start_date > this.stuff_end_date) {
+                this.$message.warning('物料开始日期不能晚于结束日期');
+                return;
+            }
             let req = {
                 contract_id: this.focus_contract.id,
                 stuff_id: this.selected_stuff_id,
             };
+            if (this.is_update_stuff_date || this.stuff_start_date || this.stuff_end_date) {
+                req.start_date = this.stuff_start_date;
+                req.end_date = this.stuff_end_date;
+            }
             let url = '/sale_management/contract_add_stuff';
             if (this.is_buy) {
                 url = "/buy_management/contract_add_stuff"
@@ -674,7 +733,24 @@ export default {
             this.show_add_stuff = false;
         },
         prepare_add_stuff: function (contract) {
+            this.is_update_stuff_date = false;
             this.selected_stuff_id = 0;
+            this.selected_stuff_name = '';
+            this.stuff_start_date = '';
+            this.stuff_end_date = '';
+            this.focus_contract = contract;
+            this.show_add_stuff = true;
+        },
+        prepare_update_stuff_date: function (contract, stuff) {
+            if (!this.is_motive) {
+                return;
+            }
+            const relation = stuff.contract_stuff || {};
+            this.is_update_stuff_date = true;
+            this.selected_stuff_id = stuff.id;
+            this.selected_stuff_name = stuff.display_name || stuff.name;
+            this.stuff_start_date = relation.start_date || '';
+            this.stuff_end_date = relation.end_date || '';
             this.focus_contract = contract;
             this.show_add_stuff = true;
         },

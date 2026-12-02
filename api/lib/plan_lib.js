@@ -229,7 +229,7 @@ module.exports = {
             ]
         });
     },
-    make_contract: async function (_buy_company, _sale_company, being_time, end_time, number, customer_code) {
+    make_contract: async function (_buy_company, _sale_company, being_time, end_time, number, customer_code, concern_stuff_date) {
         let sq = db_opt.get_sq();
         let exist_contract = await _buy_company.getBuy_contracts({ where: { saleCompanyId: _sale_company.id } });
         if (exist_contract.length != 0) {
@@ -242,6 +242,7 @@ module.exports = {
             end_time: end_time,
             number: number,
             customer_code: customer_code,
+            concern_stuff_date: concern_stuff_date === true,
         });
         await new_contract.setBuy_company(_buy_company);
         await new_contract.setSale_company(_sale_company);
@@ -253,19 +254,43 @@ module.exports = {
         await contract.removeStuff();
         await contract.destroy();
     },
-    update_contract: async function (contract_id, being_time, end_time, number, customer_code) {
+    update_contract: async function (contract_id, being_time, end_time, number, customer_code, concern_stuff_date) {
         let sq = db_opt.get_sq();
         let contract = await sq.models.contract.findByPk(contract_id);
         contract.begin_time = being_time;
         contract.end_time = end_time;
         contract.number = number;
         contract.customer_code = customer_code;
+        if (concern_stuff_date === true || concern_stuff_date === false) {
+            contract.concern_stuff_date = concern_stuff_date;
+        }
         await contract.save();
     },
-    add_stuff_to_contract: async function (_stuff, _contract) {
+    add_stuff_to_contract: async function (_stuff, _contract, _start_date, _end_date) {
+        const start_date = _start_date || null;
+        const end_date = _end_date || null;
+        if (_contract.concern_stuff_date && (!start_date || !end_date)) {
+            throw { err_msg: '合同已启用物料独立有效期，请完整设置起止日期' };
+        }
+        if ((start_date && !end_date) || (!start_date && end_date)) {
+            throw { err_msg: '请完整设置物料起止日期' };
+        }
+        if (start_date && (!moment(start_date, 'YYYY-MM-DD', true).isValid() || !moment(end_date, 'YYYY-MM-DD', true).isValid())) {
+            throw { err_msg: '物料起止日期格式应为YYYY-MM-DD' };
+        }
+        if (start_date && start_date > end_date) {
+            throw { err_msg: '物料开始日期不能晚于结束日期' };
+        }
         let exist_stuffs = await _contract.getStuff({ where: { id: _stuff.id } });
         if (exist_stuffs.length == 0) {
-            await _contract.addStuff(_stuff);
+            await _contract.addStuff(_stuff, { through: { start_date, end_date } });
+        } else if (_start_date !== undefined || _end_date !== undefined) {
+            await db_opt.get_sq().models.contract_stuff.update({ start_date, end_date }, {
+                where: {
+                    contractId: _contract.id,
+                    stuffId: _stuff.id,
+                },
+            });
         }
     },
     del_stuff_from_contract: async function (_stuff, _contract) {
@@ -399,6 +424,31 @@ module.exports = {
             ret = true;
         }
         return ret
+    },
+    check_contract_expiration_for_plan: async function (plan, contracts, t) {
+        if (!plan.stuff.company.check_contract_expiration || contracts.length !== 1) {
+            return;
+        }
+        const contract = contracts[0];
+        let end_date = contract.end_time;
+        if (contract.concern_stuff_date) {
+            const contract_stuff = await db_opt.get_sq().models.contract_stuff.findOne({
+                where: {
+                    contractId: contract.id,
+                    stuffId: plan.stuff.id,
+                },
+                transaction: t,
+            });
+            if (!contract_stuff || !contract_stuff.start_date || !contract_stuff.end_date) {
+                throw { err_msg: '合同已启用物料独立有效期，请完整设置起止日期' };
+            }
+            end_date = contract_stuff.end_date;
+            if (this.contractOutOfDate(end_date)) {
+                throw { err_msg: '合同物料有效期已到期，无法确认订单' };
+            }
+        } else if (this.contractOutOfDate(end_date)) {
+            throw { err_msg: '合同已到期，无法确认订单' };
+        }
     },
     get_stat_scope_stuff_company_ids: async function (scope_company, home_company, user) {
         if (!scope_company) {
@@ -1237,9 +1287,16 @@ module.exports = {
             }
 
             let contracts = this.pick_sale_contracts_for_supply(
-                await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id),
+                await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id, false, t),
                 plan.stuff.company.id
             );
+            const expiration_contracts = plan.is_buy && plan.stuff.company.check_contract_expiration
+                ? this.pick_sale_contracts_for_supply(
+                    await this.get_sale_contracts_for_buyer_and_supply_company(plan.stuff.company.id, company_id, false, t),
+                    company_id
+                )
+                : contracts;
+            await this.check_contract_expiration_for_plan(plan, expiration_contracts, t);
             let creator = await plan.getRbac_user();
             if (force || (creator && ((contracts.length == 1 && await contracts[0].hasRbac_user(creator)) || plan.is_buy))) {
                 plan.status = 1;

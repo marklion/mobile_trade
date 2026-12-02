@@ -56,7 +56,7 @@
 `api/db_opt.js` 是所有 Sequelize 模型、关联和数据库连接的唯一集中定义，连接参数来自 `DB_NAME`、`DB_USER`、`DB_PASS`、`DB_HOST`。
 
 - 项目没有独立迁移目录。启动时 `install()` 定义模型并执行 `sequelize.sync({ alter: { drop: false } })`，会直接修改目标数据库结构。
-- 模型统一使用 `paranoid: true`，即软删除。
+- 业务模型默认使用 `paranoid: true`，即软删除；`contract_stuff` 关联中间表通过 `model_define_options` 显式使用 `paranoid: false`，保持物理删除。
 - 多数 `DECIMAL` 字段通过 `getDecimalValue()` 以 JavaScript number 返回。
 - 修改模型只改 `db_opt.js`，利用现有同步机制；不要擅自增加删列、清库或其他破坏性迁移。启动、测试和调试前务必确认指向的是预期数据库。
 

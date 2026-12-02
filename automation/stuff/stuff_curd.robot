@@ -55,6 +55,62 @@ Contract Maintain
     ${found_contracts}  Req Get to Server  /buy_management/contract_get  ${sc_admin_token}  contracts
     Length Should Be  ${found_contracts}  1
 
+Contract Stuff Date Config
+    [Teardown]  Contract Reset
+    ${sale_req}  Create Dictionary  customer_id=${buy_company1}[id]  concern_stuff_date=${True}
+    ${sale_created}  Req to Server  /sale_management/contract_make  ${sc_admin_token}  ${sale_req}
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${sale_req}
+    Should Be Equal  ${sale_contract}[concern_stuff_date]  ${True}
+    ${update_req}  Create Dictionary  contract_id=${sale_created}[contract_id]  concern_stuff_date=${False}
+    Req to Server  /sale_management/contract_update  ${sc_admin_token}  ${update_req}
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${sale_req}
+    Should Be Equal  ${sale_contract}[concern_stuff_date]  ${False}
+    ${update_req}  Create Dictionary  contract_id=${sale_created}[contract_id]
+    Req to Server  /sale_management/contract_update  ${sc_admin_token}  ${update_req}
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${sale_req}
+    Should Be Equal  ${sale_contract}[concern_stuff_date]  ${False}
+
+    ${buy_req}  Create Dictionary  supplier_id=${buy_company1}[id]  concern_stuff_date=${True}
+    ${buy_created}  Req to Server  /buy_management/contract_make  ${sc_admin_token}  ${buy_req}
+    ${buy_contract}  Req to Server  /buy_management/get_contract_by_supplier  ${sc_admin_token}  ${buy_req}
+    Should Be Equal  ${buy_contract}[concern_stuff_date]  ${True}
+    ${update_req}  Create Dictionary  contract_id=${buy_created}[contract_id]  concern_stuff_date=${False}
+    Req to Server  /buy_management/contract_update  ${sc_admin_token}  ${update_req}
+    ${buy_contract}  Req to Server  /buy_management/get_contract_by_supplier  ${sc_admin_token}  ${buy_req}
+    Should Be Equal  ${buy_contract}[concern_stuff_date]  ${False}
+
+Contract Stuff Date Maintain
+    [Teardown]  Run Keywords  Contract Reset  AND  Stuff Reset
+    ${sale_stuff}  Add A Stuff To Sale  date_stuff  date_stuff
+    ${contract_req}  Create Dictionary  customer_id=${buy_company1}[id]  concern_stuff_date=${True}
+    ${created}  Req to Server  /sale_management/contract_make  ${sc_admin_token}  ${contract_req}
+    ${relation_req}  Create Dictionary  contract_id=${created}[contract_id]  stuff_id=${sale_stuff}[id]
+    ${error}  Req to Server  /sale_management/contract_add_stuff  ${sc_admin_token}  ${relation_req}  exception=${True}
+    Should Contain  ${error}  请完整设置起止日期
+    Set To Dictionary  ${relation_req}  start_date=2026-01-01  end_date=2026-12-31
+    Req to Server  /sale_management/contract_add_stuff  ${sc_admin_token}  ${relation_req}
+    ${contracts}  Req Get to Server  /sale_management/contract_get  ${sc_admin_token}  contracts
+    ${linked_stuff}  Set Variable  ${contracts[0]}[stuff][0]
+    Should Be Equal As Strings  ${linked_stuff}[contract_stuff][start_date]  2026-01-01
+    Should Be Equal As Strings  ${linked_stuff}[contract_stuff][end_date]  2026-12-31
+    Set To Dictionary  ${relation_req}  start_date=2026-02-01  end_date=2026-11-30
+    Req to Server  /sale_management/contract_add_stuff  ${sc_admin_token}  ${relation_req}
+    ${contracts}  Req Get to Server  /customer/contract_get  ${bc1_user_token}  contracts
+    ${linked_stuff}  Set Variable  ${contracts[0]}[stuff][0]
+    Should Be Equal As Strings  ${linked_stuff}[contract_stuff][start_date]  2026-02-01
+    Should Be Equal As Strings  ${linked_stuff}[contract_stuff][end_date]  2026-11-30
+
+    ${buy_stuff}  Add A Stuff To Buy  buy_date_stuff  buy_date_stuff
+    ${contract_req}  Create Dictionary  supplier_id=${buy_company1}[id]  concern_stuff_date=${True}
+    ${created}  Req to Server  /buy_management/contract_make  ${sc_admin_token}  ${contract_req}
+    ${relation_req}  Create Dictionary  contract_id=${created}[contract_id]  stuff_id=${buy_stuff}[id]
+    ...  start_date=2026-03-01  end_date=2026-10-31
+    Req to Server  /buy_management/contract_add_stuff  ${sc_admin_token}  ${relation_req}
+    ${contracts}  Req Get to Server  /buy_management/contract_get  ${sc_admin_token}  contracts
+    ${linked_stuff}  Set Variable  ${contracts[0]}[stuff][0]
+    Should Be Equal As Strings  ${linked_stuff}[contract_stuff][start_date]  2026-03-01
+    Should Be Equal As Strings  ${linked_stuff}[contract_stuff][end_date]  2026-10-31
+
 Stuff For Buy
     [Teardown]  Run Keywords  Contract Reset  AND  Stuff Reset
     Add A Company As Supplier  ${buy_company1}[id]

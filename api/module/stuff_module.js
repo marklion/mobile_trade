@@ -1437,6 +1437,26 @@ module.exports = {
                 return { result: true };
             }
         },
+        set_check_contract_expiration: {
+            name: '设置订单确认合同到期检查',
+            description: '设置订单确认时是否检查合同或合同物料有效期',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                check_contract_expiration: { type: Boolean, have_to: true, mean: '是否检查合同到期', example: false }
+            },
+            result: {
+                result: { type: Boolean, mean: '结果', example: true }
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                if (company) {
+                    company.check_contract_expiration = body.check_contract_expiration;
+                    await company.save();
+                }
+                return { result: true };
+            }
+        },
         set_push_messages_writable_roles: {
             name: '设置消息推送可写角色',
             description: '设置消息推送可写角色',

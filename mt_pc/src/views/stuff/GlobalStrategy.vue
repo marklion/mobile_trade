@@ -16,6 +16,10 @@
                     </el-switch>
                 </vue-cell>
                 <vue-cell width="3of12">
+                    <el-switch v-model="check_contract_expiration" active-text="订单确认检查合同到期" @change="set_check_contract_expiration">
+                    </el-switch>
+                </vue-cell>
+                <vue-cell width="3of12">
                     <el-switch v-model="verify_pay_by_cash" active-text="验款权限设为余额管理" @change="set_verify_pay_config">
                     </el-switch>
                 </vue-cell>
@@ -274,6 +278,7 @@ export default {
                 hide_impact_selector: false,
             },
             qualification_check: false,
+            check_contract_expiration: false,
             show_sc_in_field: false,
             create_delegate: false,
             verify_pay_by_cash: false,
@@ -295,6 +300,7 @@ export default {
     mounted() {
         this.init_price_profile();
         this.get_company_qualification();
+        this.get_check_contract_expiration();
         this.get_verify_pay_config();
         this.fetchReplaceField();
         this.get_buy_config_hard();
@@ -475,6 +481,16 @@ export default {
                 enable: this.qualification_check
             });
             await this.get_company_qualification();
+        },
+        get_check_contract_expiration: async function () {
+            let ret = await this.$send_req('/global/get_check_contract_expiration', {});
+            this.check_contract_expiration = ret.check_contract_expiration;
+        },
+        set_check_contract_expiration: async function () {
+            await this.$send_req('/stuff/set_check_contract_expiration', {
+                check_contract_expiration: this.check_contract_expiration
+            });
+            await this.get_check_contract_expiration();
         },
         set_show_sc_in_field: async function () {
             await this.$send_req('/stuff/set_show_sc_in_field', {
