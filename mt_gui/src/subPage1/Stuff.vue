@@ -300,6 +300,13 @@
                             </view>
                             <u-switch v-model="qualification_check" @change="set_company_qualification"></u-switch>
                         </view>
+                        <view class="policy-row">
+                            <view class="policy-copy">
+                                <text class="policy-title">订单确认检查合同到期</text>
+                                <text class="policy-desc">开启独立物料有效期时，仅检查对应物料的到期日期</text>
+                            </view>
+                            <u-switch v-model="check_contract_expiration" @change="set_check_contract_expiration"></u-switch>
+                        </view>
                         <view class="policy-row last">
                             <view class="policy-copy">
                                 <text class="policy-title">验款权限改为余额管理</text>
@@ -612,6 +619,7 @@ export default {
             show_close_time: false,
             today_date: utils.dateFormatter(new Date(), 'y-m-d h:i', 4, false),
             qualification_check: false,
+            check_contract_expiration: false,
             verify_pay_by_cash: false,
             add_zone_stuff_id: 0,
             show_zone_add: false,
@@ -645,6 +653,11 @@ export default {
                     getUrl: '/global/get_buy_config_hard',
                     setUrl: '/stuff/set_buy_config_hard',
                     key: 'buy_config_hard'
+                },
+                check_contract_expiration: {
+                    getUrl: '/global/get_check_contract_expiration',
+                    setUrl: '/stuff/set_check_contract_expiration',
+                    key: 'check_contract_expiration'
                 },
                 push_messages_writable_roles: {
                     getUrl: '/global/get_push_messages_writable_roles',
@@ -1362,6 +1375,12 @@ export default {
         },
         set_buy_config_hard: function () {
             return this.setGlobalConfig('buy_config_hard');
+        },
+        get_check_contract_expiration: function () {
+            return this.getGlobalConfig('check_contract_expiration');
+        },
+        set_check_contract_expiration: function () {
+            return this.setGlobalConfig('check_contract_expiration');
         },
         get_push_messages_writable_roles: function () {
             return this.getGlobalConfig('push_messages_writable_roles');

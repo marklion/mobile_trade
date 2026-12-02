@@ -29,6 +29,74 @@ Order Confirm
     Search And Verify Order  ${mv}  ${bv}  ${dv}  ${plan}[id]  1
     Search By Plate Or Id    ${sc_admin_token}    ${mv}[plate]    ${dv}[id_card]    ${True}
 
+Expired Contract Can Confirm When Check Disabled
+    [Teardown]  Run Keywords  Update A Sale Contract  ${sale_contract}[id]  end_time=${tomorrow}  AND  Plan Reset
+    Set Contract Expiration Check  ${False}
+    ${empty_req}  Create Dictionary
+    ${config}  Req to Server  /global/get_check_contract_expiration  ${sc_admin_token}  ${empty_req}
+    Should Be Equal  ${config}[check_contract_expiration]  ${False}
+    ${contract_req}  Create Dictionary  customer_id=${buy_company1}[id]
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${contract_req}
+    ${yesterday}  Get Current Date  increment=-1 day  result_format=%Y-%m-%d
+    ${tomorrow}  Get Current Date  increment=1 day  result_format=%Y-%m-%d
+    Update A Sale Contract  ${sale_contract}[id]  end_time=${yesterday}
+    ${mv}  Search Main Vehicle by Index  0
+    ${bv}  Search behind Vehicle by Index  0
+    ${dv}  Search Driver by Index  0
+    ${plan}  Create A Plan  ${bv}[id]  ${mv}[id]  ${dv}[id]
+    Confirm A Plan  ${plan}
+    ${confirmed_plan}  Get Plan By Id  ${plan}[id]
+    Should Be Equal As Integers  ${confirmed_plan}[status]  1
+
+Expired Contract Cannot Confirm When Check Enabled
+    [Teardown]  Run Keywords  Set Contract Expiration Check  ${False}  AND  Update A Sale Contract  ${sale_contract}[id]  end_time=${tomorrow}  AND  Plan Reset
+    Set Contract Expiration Check  ${True}
+    ${contract_req}  Create Dictionary  customer_id=${buy_company1}[id]
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${contract_req}
+    ${yesterday}  Get Current Date  increment=-1 day  result_format=%Y-%m-%d
+    ${tomorrow}  Get Current Date  increment=1 day  result_format=%Y-%m-%d
+    Update A Sale Contract  ${sale_contract}[id]  end_time=${yesterday}
+    ${mv}  Search Main Vehicle by Index  0
+    ${bv}  Search behind Vehicle by Index  0
+    ${dv}  Search Driver by Index  0
+    ${plan}  Create A Plan  ${bv}[id]  ${mv}[id]  ${dv}[id]
+    ${confirm_req}  Create Dictionary  plan_id=${plan}[id]
+    ${err_msg}  Req to Server  /sale_management/order_sale_confirm  ${sc_admin_token}  ${confirm_req}  ${True}
+    Should Be Equal  ${err_msg}  合同已到期，无法确认订单
+    ${unconfirmed_plan}  Get Plan By Id  ${plan}[id]
+    Should Be Equal As Integers  ${unconfirmed_plan}[status]  0
+    Update A Sale Contract  ${sale_contract}[id]  end_time=${tomorrow}
+    Confirm A Plan  ${plan}
+    ${confirmed_plan}  Get Plan By Id  ${plan}[id]
+    Should Be Equal As Integers  ${confirmed_plan}[status]  1
+
+Stuff Expiration Overrides Contract Expiration When Enabled
+    [Teardown]  Run Keywords  Set Contract Expiration Check  ${False}  AND  Update A Sale Contract  ${sale_contract}[id]  end_time=${tomorrow}  concern_stuff_date=${False}  AND  Plan Reset
+    Set Contract Expiration Check  ${True}
+    ${contract_req}  Create Dictionary  customer_id=${buy_company1}[id]
+    ${sale_contract}  Req to Server  /sale_management/get_contract_by_customer  ${sc_admin_token}  ${contract_req}
+    ${yesterday}  Get Current Date  increment=-1 day  result_format=%Y-%m-%d
+    ${tomorrow}  Get Current Date  increment=1 day  result_format=%Y-%m-%d
+    Update A Sale Contract  ${sale_contract}[id]  end_time=${yesterday}  concern_stuff_date=${True}
+    ${stuff_date_req}  Create Dictionary  contract_id=${sale_contract}[id]  stuff_id=${test_stuff}[id]  start_date=${yesterday}  end_date=${tomorrow}
+    Req to Server  /sale_management/contract_add_stuff  ${sc_admin_token}  ${stuff_date_req}
+    ${mv}  Search Main Vehicle by Index  0
+    ${bv}  Search behind Vehicle by Index  0
+    ${dv}  Search Driver by Index  0
+    ${valid_plan}  Create A Plan  ${bv}[id]  ${mv}[id]  ${dv}[id]
+    Confirm A Plan  ${valid_plan}
+    ${confirmed_plan}  Get Plan By Id  ${valid_plan}[id]
+    Should Be Equal As Integers  ${confirmed_plan}[status]  1
+    Update A Sale Contract  ${sale_contract}[id]  end_time=${tomorrow}
+    Set To Dictionary  ${stuff_date_req}  end_date=${yesterday}
+    Req to Server  /sale_management/contract_add_stuff  ${sc_admin_token}  ${stuff_date_req}
+    ${expired_plan}  Create A Plan  ${bv}[id]  ${mv}[id]  ${dv}[id]
+    ${confirm_req}  Create Dictionary  plan_id=${expired_plan}[id]
+    ${err_msg}  Req to Server  /sale_management/order_sale_confirm  ${sc_admin_token}  ${confirm_req}  ${True}
+    Should Be Equal  ${err_msg}  合同物料有效期已到期，无法确认订单
+    ${unconfirmed_plan}  Get Plan By Id  ${expired_plan}[id]
+    Should Be Equal As Integers  ${unconfirmed_plan}[status]  0
+
 Order Auto Confirm With Config
     [Teardown]  Run Keywords  Set Stuff Auto Confirm Order  ${order_stuff}[id]  ${False}  AND  Plan Reset
     Set Stuff Auto Confirm Order  ${order_stuff}[id]  ${True}

@@ -425,6 +425,28 @@ module.exports = {
         }
         return ret
     },
+    check_contract_expiration_for_plan: async function (plan, contracts, t) {
+        if (!plan.stuff.company.check_contract_expiration || contracts.length !== 1) {
+            return;
+        }
+        const contract = contracts[0];
+        let end_date = contract.end_time;
+        if (contract.concern_stuff_date) {
+            const contract_stuff = await db_opt.get_sq().models.contract_stuff.findOne({
+                where: {
+                    contractId: contract.id,
+                    stuffId: plan.stuff.id,
+                },
+                transaction: t,
+            });
+            end_date = contract_stuff ? contract_stuff.end_date : null;
+            if (this.contractOutOfDate(end_date)) {
+                throw { err_msg: '合同物料有效期已到期，无法确认订单' };
+            }
+        } else if (this.contractOutOfDate(end_date)) {
+            throw { err_msg: '合同已到期，无法确认订单' };
+        }
+    },
     get_stat_scope_stuff_company_ids: async function (scope_company, home_company, user) {
         if (!scope_company) {
             return [];
@@ -1262,9 +1284,10 @@ module.exports = {
             }
 
             let contracts = this.pick_sale_contracts_for_supply(
-                await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id),
+                await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id, false, t),
                 plan.stuff.company.id
             );
+            await this.check_contract_expiration_for_plan(plan, contracts, t);
             let creator = await plan.getRbac_user();
             if (force || (creator && ((contracts.length == 1 && await contracts[0].hasRbac_user(creator)) || plan.is_buy))) {
                 plan.status = 1;

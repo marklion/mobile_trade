@@ -2553,6 +2553,20 @@ module.exports = {
                 return { buy_config_hard: company.buy_config_hard };
             }
         },
+        get_check_contract_expiration: {
+            name: '获取订单确认合同到期检查配置',
+            description: '获取订单确认时是否检查合同或合同物料有效期',
+            is_write: false,
+            is_get_api: false,
+            params: {},
+            result: {
+                check_contract_expiration: { type: Boolean, mean: '是否检查合同到期', example: false }
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return { check_contract_expiration: company.check_contract_expiration };
+            }
+        },
         get_push_messages_writable_roles: {
             name: '获取推送消息可写角色',
             description: '获取推送消息可写角色',

@@ -123,6 +123,7 @@ let db_opt = {
             hide_impact_selector: { type: DataTypes.BOOLEAN, defaultValue: false },
             pressure_config: { type: DataTypes.BOOLEAN, defaultValue: false },
             check_qualification: { type: DataTypes.BOOLEAN, defaultValue: false },
+            check_contract_expiration: { type: DataTypes.BOOLEAN, defaultValue: false },
             qualification_expiration_date: { type: DataTypes.STRING(20) },
             verify_pay_by_cash: { type: DataTypes.BOOLEAN, defaultValue: false },
             show_sc_in_field: { type: DataTypes.BOOLEAN, defaultValue: false },
