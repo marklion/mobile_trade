@@ -1290,7 +1290,13 @@ module.exports = {
                 await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id, false, t),
                 plan.stuff.company.id
             );
-            await this.check_contract_expiration_for_plan(plan, contracts, t);
+            const expiration_contracts = plan.is_buy && plan.stuff.company.check_contract_expiration
+                ? this.pick_sale_contracts_for_supply(
+                    await this.get_sale_contracts_for_buyer_and_supply_company(plan.stuff.company.id, company_id, false, t),
+                    company_id
+                )
+                : contracts;
+            await this.check_contract_expiration_for_plan(plan, expiration_contracts, t);
             let creator = await plan.getRbac_user();
             if (force || (creator && ((contracts.length == 1 && await contracts[0].hasRbac_user(creator)) || plan.is_buy))) {
                 plan.status = 1;
