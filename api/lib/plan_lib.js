@@ -439,7 +439,10 @@ module.exports = {
                 },
                 transaction: t,
             });
-            end_date = contract_stuff ? contract_stuff.end_date : null;
+            if (!contract_stuff || !contract_stuff.start_date || !contract_stuff.end_date) {
+                throw { err_msg: '合同已启用物料独立有效期，请完整设置起止日期' };
+            }
+            end_date = contract_stuff.end_date;
             if (this.contractOutOfDate(end_date)) {
                 throw { err_msg: '合同物料有效期已到期，无法确认订单' };
             }
