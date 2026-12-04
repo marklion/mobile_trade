@@ -910,7 +910,7 @@ void device_management_handler::sm_run_in_scale(int64_t sm_id, std::function<voi
 
 std::string device_management_handler::gate_proc_id_plate(const std::string &_id, const std::string &_plate, bool _is_enter, sql_device_set &_set)
 {
-    std::string ret;
+    std::string ret = "未找到车辆";
     bool is_strict = false;
     THR_CALL_BEGIN(config_management);
     running_rule tmp;
