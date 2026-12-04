@@ -410,6 +410,12 @@ public:
     }
 };
 
+void timeout_func(void *pdata)
+{
+    auto p_driver = (zs_plate_cam_driver *)pdata;
+    p_driver->force_close_gate();
+    timer_wheel_add_node(1, timeout_func, true, pdata);
+}
 int main(int argc, char **argv)
 {
     timer_wheel_init();
@@ -431,12 +437,7 @@ int main(int argc, char **argv)
     auto pd = new zs_plate_cam_driver("zs_plate_cam_driver" + std::to_string(self_id), self_id);
     pd->double_led = double_led;
     pd->init_all_set();
-    timer_wheel_add_node(
-        1, [](void *pdata)
-        {
-            auto p_driver = (zs_plate_cam_driver *)pdata;
-            p_driver->force_close_gate(); },
-        false, pd);
+    timer_wheel_add_node(1, timeout_func, true, pd);
     std::thread(
         []()
         {
