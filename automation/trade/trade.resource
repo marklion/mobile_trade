@@ -36,8 +36,11 @@ Trade Stuff Reset
     Clear Table  trade_stuff
 
 Add Trade Stuff
-    [Arguments]  ${name}  ${token}=${trade_admin_token}  ${exception}=${False}
+    [Arguments]  ${name}  ${token}=${trade_admin_token}  ${exception}=${False}  ${expect_load}=${None}
     ${req}  Create Dictionary  name=${name}
+    IF  ${expect_load} != ${None}
+        Set To Dictionary  ${req}  expect_load=${expect_load}
+    END
     ${resp}  Req to Server  /trade/add_stuff  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 
@@ -47,8 +50,11 @@ Get Trade Stuff
     RETURN  ${resp}
 
 Update Trade Stuff
-    [Arguments]  ${id}  ${name}  ${token}=${trade_admin_token}  ${exception}=${False}
+    [Arguments]  ${id}  ${name}  ${token}=${trade_admin_token}  ${exception}=${False}  ${expect_load}=${None}
     ${req}  Create Dictionary  id=${id}  name=${name}
+    IF  ${expect_load} != ${None}
+        Set To Dictionary  ${req}  expect_load=${expect_load}
+    END
     ${resp}  Req to Server  /trade/update_stuff  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 

@@ -8,7 +8,8 @@ const common_resp = {
 
 const stuff_resp = {
     id: { type: Number, mean: '物料ID', example: 1 },
-    name: { type: String, mean: '物料名称', example: '物料A' }
+    name: { type: String, mean: '物料名称', example: '物料A' },
+    expect_load: { type: Number, mean: '预期装载量', example: 30 }
 };
 
 module.exports = {
@@ -44,11 +45,12 @@ module.exports = {
             is_get_api: false,
             params: {
                 name: { type: String, have_to: true, mean: '物料名称', example: '物料A' },
+                expect_load: { type: Number, have_to: false, mean: '预期装载量', example: 30 },
             },
             result: stuff_resp,
             func: async function (body, token) {
                 let company = await rbac_lib.get_company_by_token(token);
-                return await trade_lib.add_stuff(body.name, company);
+                return await trade_lib.add_stuff(body.name, company, body.expect_load);
             },
         },
         delete_stuff: {
@@ -78,6 +80,7 @@ module.exports = {
             params: {
                 id: { type: Number, have_to: true, mean: '物料ID', example: 1 },
                 name: { type: String, have_to: true, mean: '物料名称', example: '物料A' },
+                expect_load: { type: Number, have_to: false, mean: '预期装载量', example: 30 },
             },
             result: common_resp,
             func: async function (body, token) {
@@ -86,7 +89,7 @@ module.exports = {
                 if (stuff.length != 1) {
                     throw { err_msg: '物料不存在' };
                 }
-                await trade_lib.update_stuff(body.id, body.name);
+                await trade_lib.update_stuff(body.id, body.name, body.expect_load);
                 return { result: true };
             },
         }

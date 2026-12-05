@@ -31,6 +31,18 @@ Update Trade Stuff Name
     Should Be Equal As Numbers  ${stuff_list}[0][id]  ${created}[id]
     Should Be Equal As Strings  ${stuff_list}[0][name]  trade_after_update
 
+Add And Update Trade Stuff Expect Load
+    [Teardown]  Trade Stuff Reset
+    ${created}  Add Trade Stuff  trade_expect_load  expect_load=${12.34}
+    Should Be Equal As Numbers  ${created}[expect_load]  12.34
+    ${resp}  Update Trade Stuff  ${created}[id]  trade_expect_load_updated  expect_load=${56.78}
+    Should Be True  ${resp}[result]
+    ${stuff_list}  Get Trade Stuff
+    Length Should Be  ${stuff_list}  1
+    Should Be Equal As Numbers  ${stuff_list}[0][expect_load]  56.78
+    ${default_stuff}  Add Trade Stuff  trade_default_expect_load
+    Should Be Equal As Numbers  ${default_stuff}[expect_load]  0
+
 Reject Duplicate Name When Updating Trade Stuff
     [Teardown]  Trade Stuff Reset
     ${created}  Add Trade Stuff  trade_update_source

@@ -626,6 +626,7 @@ let db_opt = {
         trade_stuff:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
             name: { type: DataTypes.STRING },
+            expect_load:{ type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('expect_load') }
         },
         trade_contract:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },

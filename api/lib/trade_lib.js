@@ -5,14 +5,14 @@ module.exports = {
         let count = await company.countTrade_stuffs();
         return { rows, count };
     },
-    add_stuff: async function (name, company) {
+    add_stuff: async function (name, company, expect_load = 0) {
         let exist_records = await company.getTrade_stuffs({ where: { name } });
         if (exist_records.length > 0) {
             throw {
                 err_msg: '物料已存在'
             }
         }
-        return await company.createTrade_stuff({ name });
+        return await company.createTrade_stuff({ name, expect_load });
     },
     delete_stuff: async function (id) {
         let sq = db_opt.get_sq();
@@ -24,7 +24,7 @@ module.exports = {
         }
         await exist_record.destroy();
     },
-    update_stuff: async function (id, name) {
+    update_stuff: async function (id, name, expect_load) {
         let sq = db_opt.get_sq();
         let exist_record = await sq.models.trade_stuff.findByPk(id);
         if (!exist_record) {
@@ -39,6 +39,9 @@ module.exports = {
             }
         }
         exist_record.name = name;
+        if (expect_load !== undefined) {
+            exist_record.expect_load = expect_load;
+        }
         await exist_record.save();
     }
 };
