@@ -181,7 +181,7 @@ make -C doc_site
 
 ### Robot Framework 主测试套件
 
-权威自动化测试在 `automation/`，当前有 21 个 `.robot` 套件，按竞价、货物/计划、RBAC、审批、集团、安检、考试、黑名单、微信消息等业务域组织；共享关键字在 `api_base.resource`、`database.resource` 和各域 `.resource` 文件中。
+权威自动化测试在 `automation/`，当前有 22 个 `.robot` 套件，按竞价、货物/计划、贸易、RBAC、审批、集团、安检、考试、黑名单、微信消息等业务域组织；共享关键字在 `api_base.resource`、`database.resource` 和各域 `.resource` 文件中。
 
 这些测试需要正在运行的后端、MySQL 和对应测试数据，不是离线单元测试。`Req to Server` 中的字面量 token `admin_token` 会自动登录测试管理员；`Req Get to Server` 负责自动翻页。数据库清理关键字会直接删改数据，因此只能对一次性测试库运行。
 

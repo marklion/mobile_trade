@@ -623,6 +623,42 @@ let db_opt = {
             start_date: { type: DataTypes.STRING, allowNull: true },
             end_date: { type: DataTypes.STRING, allowNull: true },
         },
+        trade_stuff:{
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            name: { type: DataTypes.STRING },
+        },
+        trade_contract:{
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            is_buy:{ type: DataTypes.BOOLEAN },
+            begin_date: { type: DataTypes.STRING, allowNull: true },
+            end_date: { type: DataTypes.STRING, allowNull: true },
+            is_enabled: { type: DataTypes.BOOLEAN },
+            balance: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('balance') }
+        },
+        trade_order:{
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            unit_price: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('unit_price')},
+            count: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('count') },
+            load_date:{ type: DataTypes.STRING, allowNull: true },
+        },
+        trade_group:{
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            tolerance: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0 , get:getDecimalValue('tolerance') },
+            deviation: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('deviation') },
+            profit: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('profit') },
+        },
+        trade_history_node:{
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            action: { type: DataTypes.STRING, allowNull: true },
+            timestamp: { type: DataTypes.STRING, allowNull: true },
+            operator: { type: DataTypes.STRING, allowNull: true },
+        },
+        trade_cash_node:{
+            id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            amount: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('amount') },
+            timestamp: { type: DataTypes.STRING, allowNull: true },
+            operator: { type: DataTypes.STRING, allowNull: true }
+        },
     },
     make_associate: function (_sq) {
         _sq.models.rbac_user.belongsToMany(_sq.models.rbac_role, { through: 'rbac_user_role' });
@@ -893,6 +929,24 @@ let db_opt = {
             through: 'company_multi_user',
             constraints: false,
         });
+        _sq.models.trade_stuff.belongsTo(_sq.models.company);
+        _sq.models.company.hasMany(_sq.models.trade_stuff);
+        _sq.models.trade_contract.belongsTo(_sq.models.trade_stuff);
+        _sq.models.trade_stuff.hasMany(_sq.models.trade_contract);
+        _sq.models.trade_contract.belongsTo(_sq.models.company);
+        _sq.models.company.hasMany(_sq.models.trade_contract);
+        _sq.models.trade_order.belongsTo(_sq.models.trade_contract);
+        _sq.models.trade_contract.hasMany(_sq.models.trade_order);
+        _sq.models.trade_order.belongsTo(_sq.models.trade_group);
+        _sq.models.trade_group.hasMany(_sq.models.trade_order);
+        _sq.models.trade_history_node.belongsTo(_sq.models.trade_order);
+        _sq.models.trade_order.hasMany(_sq.models.trade_history_node);
+        _sq.models.trade_history_node.belongsTo(_sq.models.trade_group);
+        _sq.models.trade_group.hasMany(_sq.models.trade_history_node);
+        _sq.models.trade_cash_node.belongsTo(_sq.models.trade_order);
+        _sq.models.trade_order.hasMany(_sq.models.trade_cash_node);
+        _sq.models.trade_cash_node.belongsTo(_sq.models.trade_contract);
+        _sq.models.trade_contract.hasMany(_sq.models.trade_cash_node);
     },
     // 各模型额外的 define 选项
     model_define_options: {
