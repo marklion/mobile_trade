@@ -11,7 +11,7 @@ ${trade_other_admin_token}
 
 *** Keywords ***
 Prepare Trade Test Environment
-    Trade Stuff Reset
+    Trade Contract Reset
     RBAC reset
     Company Reset
     ${trade_company}  Create One Company  trade_company_a
@@ -28,9 +28,13 @@ Prepare Trade Test Environment
     Set Suite Variable  ${trade_other_admin_token}
 
 Clean Up Trade Test Environment
-    Trade Stuff Reset
+    Trade Contract Reset
     RBAC reset
     Company Reset
+
+Trade Contract Reset
+    Clear Table  trade_contract
+    Trade Stuff Reset
 
 Trade Stuff Reset
     Clear Table  trade_stuff
@@ -62,4 +66,27 @@ Delete Trade Stuff
     [Arguments]  ${id}  ${token}=${trade_admin_token}  ${exception}=${False}
     ${req}  Create Dictionary  id=${id}
     ${resp}  Req to Server  /trade/delete_stuff  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Add Trade Contract
+    [Arguments]  ${stuff_id}  ${company_id}  ${is_buy}=${True}  ${begin_date}=2026-01-01  ${end_date}=2026-12-31  ${is_enable}=${True}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  stuff_id=${stuff_id}  company_id=${company_id}  is_buy=${is_buy}  begin_date=${begin_date}  end_date=${end_date}  is_enable=${is_enable}
+    ${resp}  Req to Server  /trade/add_contract  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Search Trade Contract
+    [Arguments]  ${token}=${trade_admin_token}  ${page}=${-1}  &{filters}
+    ${resp}  Req Get to Server  /trade/search_contract  ${token}  contracts  ${page}  &{filters}
+    RETURN  ${resp}
+
+Update Trade Contract
+    [Arguments]  ${id}  ${stuff_id}  ${company_id}  ${is_buy}=${True}  ${begin_date}=2026-01-01  ${end_date}=2026-12-31  ${is_enable}=${True}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${id}  stuff_id=${stuff_id}  company_id=${company_id}  is_buy=${is_buy}  begin_date=${begin_date}  end_date=${end_date}  is_enable=${is_enable}
+    ${resp}  Req to Server  /trade/update_contract  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Delete Trade Contract
+    [Arguments]  ${id}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${id}
+    ${resp}  Req to Server  /trade/del_contract  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
