@@ -641,6 +641,7 @@ let db_opt = {
             unit_price: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('unit_price')},
             count: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('count') },
             load_date:{ type: DataTypes.STRING, allowNull: true },
+            running: { type: DataTypes.BOOLEAN }
         },
         trade_group:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
@@ -938,6 +939,12 @@ let db_opt = {
         _sq.models.company.hasMany(_sq.models.trade_contract);
         _sq.models.trade_order.belongsTo(_sq.models.trade_contract);
         _sq.models.trade_contract.hasMany(_sq.models.trade_order);
+        _sq.models.trade_order.belongsTo(_sq.models.vehicle,{as:'main_vehicle'});
+        _sq.models.vehicle.hasMany(_sq.models.trade_order,{foreignKey:'mainVehicleId'});
+        _sq.models.trade_order.belongsTo(_sq.models.vehicle,{as:'behind_vehicle'});
+        _sq.models.vehicle.hasMany(_sq.models.trade_order,{foreignKey:'behindVehicleId'});
+        _sq.models.trade_order.belongsTo(_sq.models.driver);
+        _sq.models.driver.hasMany(_sq.models.trade_order);
         _sq.models.trade_order.belongsTo(_sq.models.trade_group);
         _sq.models.trade_group.hasMany(_sq.models.trade_order);
         _sq.models.trade_history_node.belongsTo(_sq.models.trade_order);

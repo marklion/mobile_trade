@@ -162,6 +162,54 @@ module.exports = {
         id_card: { type: String, mean: '司机身份证', example: '1234567890' },
         open_id: { type: String, mean: '微信open_id', example: 'open_id' },
     },
+    trade_order_detail: {
+        id: { type: Number, mean: '订单ID', example: 1 },
+        unit_price: { type: Number, mean: '单价', example: 100 },
+        count: { type: Number, mean: '装载量', example: 30 },
+        load_date: { type: String, mean: '完成时间', example: '2026-01-01 12:00:00' },
+        running: { type: Boolean, mean: '是否进行中', example: true },
+        contract: {
+            type: Object, mean: '合同信息', explain: {
+                id: { type: Number, mean: '合同ID', example: 1 },
+                is_buy: { type: Boolean, mean: '是否为买入合同', example: true },
+                begin_date: { type: String, mean: '开始日期', example: '2024-01-01' },
+                end_date: { type: String, mean: '结束日期', example: '2024-12-31' },
+                is_enable: { type: Boolean, mean: '是否启用', example: true },
+                company: {
+                    type: Object, mean: '公司信息', explain: {
+                        id: { type: Number, mean: '公司ID', example: 1 },
+                        name: { type: String, mean: '公司名称', example: '公司A' },
+                    }
+                },
+                stuff: {
+                    type: Object, mean: '物料信息', explain: {
+                        id: { type: Number, mean: '物料ID', example: 1 },
+                        name: { type: String, mean: '物料名称', example: '物料A' },
+                    }
+                },
+            }
+        },
+        main_vehicle: {
+            type: Object, mean: '主车信息', explain: {
+                id: { type: Number, mean: '车辆ID', example: 1 },
+                plate: { type: String, mean: '车牌号', example: '京A12345' },
+            }
+        },
+        behind_vehicle: {
+            type: Object, mean: '挂车信息', explain: {
+                id: { type: Number, mean: '车辆ID', example: 2 },
+                plate: { type: String, mean: '车牌号', example: '京A1234挂' },
+            }
+        },
+        driver: {
+            type: Object, mean: '司机信息', explain: {
+                id: { type: Number, mean: '司机ID', example: 1 },
+                name: { type: String, mean: '司机姓名', example: '张三' },
+                phone: { type: String, mean: '司机电话', example: '18911992582' },
+                open_id: { type: String, mean: '司机open_id', example: 'open_id' },
+            }
+        },
+    },
     plan_protocol_info: {
         doc_title: { type: String, mean: '协议标题', example: '运输协议' },
         doc_path: { type: String, mean: '协议docx路径', example: '/uploads/protocol.docx' },

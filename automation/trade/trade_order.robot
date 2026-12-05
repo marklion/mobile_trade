@@ -1,0 +1,144 @@
+*** Settings ***
+Resource  trade.resource
+
+Suite Setup  Prepare Trade Order Test Environment
+Suite Teardown  Clean Up Trade Order Test Environment
+Test Teardown  Trade Contract Reset
+
+*** Keywords ***
+Prepare Trade Order Test Environment
+    Prepare Trade Test Environment
+    DB Connect
+    Execute Sql String  insert into vehicle (plate, is_behind, createdAt, updatedAt) values ('trade_order_main_a', 0, now(), now()), ('trade_order_behind_a', 1, now(), now()), ('trade_order_main_b', 0, now(), now()), ('trade_order_behind_b', 1, now(), now())
+    Execute Sql String  insert into driver (name, phone, id_card, open_id, createdAt, updatedAt) values ('trade_order_driver_a', '19912001001', 'trade_order_id_card_a', 'trade_order_open_id_a', now(), now()), ('trade_order_driver_b', '19912001002', 'trade_order_id_card_b', 'trade_order_open_id_b', now(), now())
+    ${main_a}  Query  select id from vehicle where plate = 'trade_order_main_a'
+    ${behind_a}  Query  select id from vehicle where plate = 'trade_order_behind_a'
+    ${main_b}  Query  select id from vehicle where plate = 'trade_order_main_b'
+    ${behind_b}  Query  select id from vehicle where plate = 'trade_order_behind_b'
+    ${driver_a}  Query  select id from driver where phone = '19912001001'
+    ${driver_b}  Query  select id from driver where phone = '19912001002'
+    Disconnect From All Databases
+    Set Suite Variable  ${trade_main_vehicle_a_id}  ${main_a}[0][0]
+    Set Suite Variable  ${trade_behind_vehicle_a_id}  ${behind_a}[0][0]
+    Set Suite Variable  ${trade_main_vehicle_b_id}  ${main_b}[0][0]
+    Set Suite Variable  ${trade_behind_vehicle_b_id}  ${behind_b}[0][0]
+    Set Suite Variable  ${trade_driver_a_id}  ${driver_a}[0][0]
+    Set Suite Variable  ${trade_driver_b_id}  ${driver_b}[0][0]
+
+Clean Up Trade Order Test Environment
+    Clean Up Trade Test Environment
+    DB Connect
+    Execute Sql String  delete from vehicle where plate like 'trade_order_%'
+    Execute Sql String  delete from driver where phone in ('19912001001', '19912001002')
+    Disconnect From All Databases
+
+Prepare Trade Order Contracts
+    ${first_stuff}  Add Trade Stuff  trade_order_first_stuff
+    Add Trade Contract  ${first_stuff}[id]  ${trade_other_company}[id]
+    ${first_contracts}  Search Trade Contract
+    ${second_stuff}  Add Trade Stuff  trade_order_second_stuff
+    Add Trade Contract  ${second_stuff}[id]  ${trade_company}[id]
+    ${second_contracts}  Search Trade Contract  stuffId=${second_stuff}[id]
+    ${other_stuff}  Add Trade Stuff  trade_order_other_stuff  ${trade_other_admin_token}
+    Add Trade Contract  ${other_stuff}[id]  ${trade_company}[id]  token=${trade_other_admin_token}
+    ${other_contracts}  Search Trade Contract  ${trade_other_admin_token}
+    RETURN  ${first_contracts}[0][id]  ${second_contracts}[0][id]  ${other_contracts}[0][id]
+
+*** Test Cases ***
+Create And Search Trade Orders
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${first}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${123.45}
+    Should Be True  ${first}[id] > 0
+    Should Be True  ${first}[running]
+    Should Be Equal As Numbers  ${first}[unit_price]  123.45
+    Should Be Equal As Numbers  ${first}[count]  0
+    Should Be Equal As Numbers  ${first}[contract][id]  ${first_contract}
+    Should Be Equal As Numbers  ${first}[main_vehicle][id]  ${trade_main_vehicle_a_id}
+    Should Be Equal As Numbers  ${first}[behind_vehicle][id]  ${trade_behind_vehicle_a_id}
+    Should Be Equal As Numbers  ${first}[driver][id]  ${trade_driver_a_id}
+    ${second}  Create Trade Order  ${second_contract}  ${trade_main_vehicle_b_id}  ${trade_behind_vehicle_b_id}  ${trade_driver_b_id}
+    ${main_plate_orders}  Search Trade Order  plate=trade_order_main_a
+    Length Should Be  ${main_plate_orders}  1
+    Should Be Equal As Numbers  ${main_plate_orders}[0][id]  ${first}[id]
+    ${behind_plate_orders}  Search Trade Order  plate=trade_order_behind_a
+    Length Should Be  ${behind_plate_orders}  1
+    Should Be Equal As Numbers  ${behind_plate_orders}[0][id]  ${first}[id]
+    ${contract_orders}  Search Trade Order  contract_id=${second_contract}
+    Length Should Be  ${contract_orders}  1
+    Should Be Equal As Numbers  ${contract_orders}[0][id]  ${second}[id]
+    ${combined_orders}  Search Trade Order  plate=trade_order_main_a  contract_id=${second_contract}
+    Length Should Be  ${combined_orders}  0
+
+Cancel Trade Order
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${resp}  Cancel Trade Order  ${order}[id]
+    Should Be True  ${resp}[result]
+    ${orders}  Search Trade Order  running=${False}
+    Length Should Be  ${orders}  1
+    Should Not Be True  ${orders}[0][running]
+    Should Be Equal As Numbers  ${orders}[0][count]  0
+    ${error}  Cancel Trade Order  ${order}[id]  exception=${True}
+    Should Contain  ${error}  订单已结束
+
+Finish Trade Order As Company User
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${resp}  Finish Trade Order  ${order}[id]  ${32.5}
+    Should Be True  ${resp}[result]
+    ${orders}  Search Trade Order  running=${False}
+    Length Should Be  ${orders}  1
+    Should Not Be True  ${orders}[0][running]
+    Should Be Equal As Numbers  ${orders}[0][count]  32.5
+    Should Not Be Empty  ${orders}[0][load_date]
+    ${error}  Finish Trade Order  ${order}[id]  ${30}  exception=${True}
+    Should Contain  ${error}  订单已结束
+
+Driver Query And Finish Own Trade Order
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${own_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${other_order}  Create Trade Order  ${second_contract}  ${trade_main_vehicle_b_id}  ${trade_behind_vehicle_b_id}  ${trade_driver_b_id}
+    ${driver_orders}  Driver Search Trade Order  trade_order_open_id_a
+    Length Should Be  ${driver_orders}  1
+    Should Be Equal As Numbers  ${driver_orders}[0][id]  ${own_order}[id]
+    ${error}  Driver Finish Trade Order  trade_order_open_id_b  ${own_order}[id]  ${30}  exception=${True}
+    Should Contain  ${error}  无权限
+    ${resp}  Driver Finish Trade Order  trade_order_open_id_a  ${own_order}[id]  ${31.5}
+    Should Be True  ${resp}[result]
+    ${running_orders}  Driver Search Trade Order  trade_order_open_id_a  running=${True}
+    Length Should Be  ${running_orders}  0
+    ${finished_orders}  Driver Search Trade Order  trade_order_open_id_a  running=${False}
+    Length Should Be  ${finished_orders}  1
+    Should Be Equal As Numbers  ${finished_orders}[0][count]  31.5
+
+Isolate Trade Orders Between Companies
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${create_error}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${create_error}  无权限
+    ${cancel_error}  Cancel Trade Order  ${order}[id]  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${cancel_error}  无权限
+    ${finish_error}  Finish Trade Order  ${order}[id]  ${30}  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${finish_error}  无权限
+    ${other_orders}  Search Trade Order  ${trade_other_admin_token}
+    Length Should Be  ${other_orders}  0
+    ${own_orders}  Search Trade Order
+    Length Should Be  ${own_orders}  1
+    Should Be True  ${own_orders}[0][running]
+
+Enforce Trade Order RBAC
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${user_token}  New User Login  19912001003  ${trade_company}[name]  trade_order_read_only_user
+    ${empty}  Create Dictionary
+    No Permission Req to Server  /trade/trade_order_search  ${user_token}  ${empty}
+    ${create_req}  Create Dictionary  contract_id=${first_contract}  main_vehicle_id=${trade_main_vehicle_a_id}  behind_vehicle_id=${trade_behind_vehicle_a_id}  driver_id=${trade_driver_a_id}  unit_price=${100}
+    No Permission Req to Server  /trade/trade_order_create  ${user_token}  ${create_req}
+    Add Module To User  ${trade_admin_token}  19912001003  trade  ${True}
+    ${orders}  Search Trade Order  ${user_token}
+    Length Should Be  ${orders}  1
+    No Permission Req to Server  /trade/trade_order_create  ${user_token}  ${create_req}
+    ${cancel_req}  Create Dictionary  id=${order}[id]
+    No Permission Req to Server  /trade/trade_order_cancel  ${user_token}  ${cancel_req}
+    ${finish_req}  Create Dictionary  id=${order}[id]  count=${30}
+    No Permission Req to Server  /trade/trade_order_finish  ${user_token}  ${finish_req}

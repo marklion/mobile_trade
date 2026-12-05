@@ -22,6 +22,7 @@ const t_plus_lib = require('../lib/t_plus_lib');
 const qwen_lib = require('../lib/qwen_lib');
 const all_plugin = require('../plugin/all_plugin');
 const batch_task_lib = require('../lib/batch_task_lib');
+const trade_lib = require('../lib/trade_lib');
 
 function create_api_error(message) {
     const error = new Error(message);
@@ -582,6 +583,42 @@ module.exports = {
                     throw { err_msg: '司机不存在' };
                 }
             }
+        },
+        driver_get_trade_order: {
+            name: '司机获取贸易订单',
+            description: '司机分页查询与自己相关的贸易订单',
+            need_rbac: false,
+            is_write: false,
+            is_get_api: true,
+            params: {
+                open_id: { type: String, have_to: true, mean: '司机open_id', example: 'oq5s-4k1d-4k1d-4k1d' },
+                running: { type: Boolean, have_to: false, mean: '是否进行中', example: true },
+            },
+            result: {
+                orders: { type: Array, mean: '贸易订单列表', explain: api_param_result_define.trade_order_detail },
+            },
+            func: async function (body, token) {
+                return await trade_lib.driver_trade_order_search(body.open_id, body);
+            },
+        },
+        driver_finish_trade_order: {
+            name: '司机完成贸易订单',
+            description: '司机完成分配给自己的进行中贸易订单',
+            need_rbac: false,
+            is_write: true,
+            is_get_api: false,
+            params: {
+                open_id: { type: String, have_to: true, mean: '司机open_id', example: 'oq5s-4k1d-4k1d-4k1d' },
+                trade_order_id: { type: Number, have_to: true, mean: '贸易订单ID', example: 1 },
+                count: { type: Number, have_to: true, mean: '装载量', example: 30 },
+            },
+            result: {
+                result: { type: Boolean, mean: '操作结果', example: true },
+            },
+            func: async function (body, token) {
+                await trade_lib.driver_trade_order_finish(body.open_id, body.trade_order_id, body.count);
+                return { result: true };
+            },
         },
         driver_get_sc_req: {
             name: '获取司机安检需求',

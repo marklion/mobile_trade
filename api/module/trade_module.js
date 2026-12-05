@@ -1,6 +1,7 @@
 const rbac_lib = require('../lib/rbac_lib');
 const db_opt = require('../db_opt');
 const trade_lib = require('../lib/trade_lib');
+const api_param_result_define = require('../api_param_result_define');
 
 const common_resp = {
     result: { type: Boolean, mean: '操作结果', example: true }
@@ -221,6 +222,76 @@ module.exports = {
                 await trade_lib.update_contract(body.id, body);
                 return { result: true };
             }
+        },
+        trade_order_create: {
+            name: '创建贸易订单',
+            description: '基于合同、车辆和司机创建贸易订单',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                contract_id: { type: Number, have_to: true, mean: '合同ID', example: 1 },
+                main_vehicle_id: { type: Number, have_to: true, mean: '主车ID', example: 1 },
+                behind_vehicle_id: { type: Number, have_to: true, mean: '挂车ID', example: 2 },
+                driver_id: { type: Number, have_to: true, mean: '司机ID', example: 1 },
+                unit_price: { type: Number, have_to: true, mean: '单价', example: 100 },
+            },
+            result: api_param_result_define.trade_order_detail,
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                let user = await rbac_lib.get_user_by_token(token);
+                return await trade_lib.trade_order_create(body, user.name, company);
+            },
+        },
+        trade_order_cancel: {
+            name: '取消贸易订单',
+            description: '取消进行中的贸易订单',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '订单ID', example: 1 },
+            },
+            result: common_resp,
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                let user = await rbac_lib.get_user_by_token(token);
+                await trade_lib.trade_order_cancel(body.id, user.name, company);
+                return { result: true };
+            },
+        },
+        trade_order_finish: {
+            name: '完成贸易订单',
+            description: '由公司用户完成进行中的贸易订单',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '订单ID', example: 1 },
+                count: { type: Number, have_to: true, mean: '装载量', example: 30 },
+            },
+            result: common_resp,
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                let user = await rbac_lib.get_user_by_token(token);
+                await trade_lib.trade_order_finish(body.id, body.count, user.name, company);
+                return { result: true };
+            },
+        },
+        trade_order_search: {
+            name: '查询贸易订单',
+            description: '查询本公司的贸易订单，支持车牌号和合同过滤',
+            is_write: false,
+            is_get_api: true,
+            params: {
+                plate: { type: String, have_to: false, mean: '主车或挂车车牌号', example: '京A12345' },
+                contract_id: { type: Number, have_to: false, mean: '合同ID', example: 1 },
+                running: { type: Boolean, have_to: false, mean: '是否进行中', example: true },
+            },
+            result: {
+                orders: { type: Array, mean: '贸易订单列表', explain: api_param_result_define.trade_order_detail },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.trade_order_search(body, company);
+            },
         },
     },
 };

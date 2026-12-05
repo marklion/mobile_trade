@@ -33,8 +33,16 @@ Clean Up Trade Test Environment
     Company Reset
 
 Trade Contract Reset
+    Trade Order Reset
     Clear Table  trade_contract
     Trade Stuff Reset
+
+Trade Order Reset
+    DB Connect
+    Execute Sql String  delete from trade_history_node where tradeOrderId is not null
+    Execute Sql String  delete from trade_cash_node where tradeOrderId is not null
+    Disconnect From All Databases
+    Clear Table  trade_order
 
 Trade Stuff Reset
     Clear Table  trade_stuff
@@ -89,4 +97,39 @@ Delete Trade Contract
     [Arguments]  ${id}  ${token}=${trade_admin_token}  ${exception}=${False}
     ${req}  Create Dictionary  id=${id}
     ${resp}  Req to Server  /trade/del_contract  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Create Trade Order
+    [Arguments]  ${contract_id}  ${main_vehicle_id}  ${behind_vehicle_id}  ${driver_id}  ${unit_price}=${100}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  contract_id=${contract_id}  main_vehicle_id=${main_vehicle_id}  behind_vehicle_id=${behind_vehicle_id}  driver_id=${driver_id}  unit_price=${unit_price}
+    ${resp}  Req to Server  /trade/trade_order_create  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Search Trade Order
+    [Arguments]  ${token}=${trade_admin_token}  ${page}=${-1}  &{filters}
+    ${resp}  Req Get to Server  /trade/trade_order_search  ${token}  orders  ${page}  &{filters}
+    RETURN  ${resp}
+
+Cancel Trade Order
+    [Arguments]  ${id}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${id}
+    ${resp}  Req to Server  /trade/trade_order_cancel  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Finish Trade Order
+    [Arguments]  ${id}  ${count}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${id}  count=${count}
+    ${resp}  Req to Server  /trade/trade_order_finish  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Driver Search Trade Order
+    [Arguments]  ${open_id}  &{filters}
+    ${req}  Create Dictionary  open_id=${open_id}  &{filters}
+    ${resp}  Req Get to Server  /global/driver_get_trade_order  none  orders  -1  &{req}
+    RETURN  ${resp}
+
+Driver Finish Trade Order
+    [Arguments]  ${open_id}  ${trade_order_id}  ${count}  ${exception}=${False}
+    ${req}  Create Dictionary  open_id=${open_id}  trade_order_id=${trade_order_id}  count=${count}
+    ${resp}  Req to Server  /global/driver_finish_trade_order  none  ${req}  exception=${exception}
     RETURN  ${resp}
