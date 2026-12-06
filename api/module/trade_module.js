@@ -378,6 +378,21 @@ module.exports = {
                 return await trade_lib.trade_order_group_create(body.name, company);
             },
         },
+        trade_order_group_delete: {
+            name: '删除采销组合',
+            description: '删除本公司的采销组合，已有订单仍保留原组合信息',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '采销组合ID', example: 1 },
+            },
+            result: common_resp,
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                await trade_lib.trade_order_group_delete(body.id, company);
+                return { result: true };
+            },
+        },
         trade_order_group_search: {
             name: '查询采销组合',
             description: '查询本公司的采销组合、订单结算进度和组合利润',
@@ -412,6 +427,24 @@ module.exports = {
                 let company = await rbac_lib.get_company_by_token(token);
                 let user = await rbac_lib.get_user_by_token(token);
                 return await trade_lib.trade_order_create(body, user.name, company);
+            },
+        },
+        trade_order_change_price: {
+            name: '贸易订单调价',
+            description: '调整本公司指定未结算贸易订单的单价并记录历史节点',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '订单ID', example: 1 },
+                unit_price: { type: Number, have_to: true, mean: '新单价', example: 120 },
+                comment: { type: String, have_to: true, mean: '调价原因', example: '协商调价' },
+            },
+            result: common_resp,
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                let user = await rbac_lib.get_user_by_token(token);
+                await trade_lib.trade_order_change_price(body.id, body.unit_price, body.comment, user.name, company);
+                return { result: true };
             },
         },
         trade_order_cancel: {

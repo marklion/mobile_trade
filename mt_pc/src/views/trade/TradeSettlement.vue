@@ -41,6 +41,11 @@
                         <el-table-column label="金额" width="130" align="right">
                           <template #default="orderScope">￥{{ order_amount(orderScope.row) }}</template>
                         </el-table-column>
+                        <el-table-column label="操作" width="80" align="center">
+                          <template #default="orderScope">
+                            <el-button type="text" size="mini" @click="open_change_price(orderScope.row)">调价</el-button>
+                          </template>
+                        </el-table-column>
                       </el-table>
                     </template>
                   </page-content>
@@ -126,18 +131,22 @@
         </template>
       </page-content>
     </el-dialog>
+
+    <trade-order-price-dialog ref="price_dialog" @changed="price_changed" />
   </el-container>
 </template>
 
 <script>
 import PageContent from '@/components/PageContent.vue'
 import SelectSearch from '@/components/SelectSearch.vue'
+import TradeOrderPriceDialog from '@/components/TradeOrderPriceDialog.vue'
 
 export default {
     name: 'TradeSettlement',
     components: {
         'page-content': PageContent,
-        'select-search': SelectSearch
+        'select-search': SelectSearch,
+        'trade-order-price-dialog': TradeOrderPriceDialog
     },
     data: function() {
         const validate_reason = (rule, value, callback) => {
@@ -299,6 +308,15 @@ export default {
                     this.charging = false
                 }
             })
+        },
+        open_change_price: function(row) {
+            this.$refs.price_dialog.open(row)
+        },
+        price_changed: function(change) {
+            if (change.order) {
+                change.order.unit_price = change.unit_price
+            }
+            this.refresh_current()
         },
         open_history: function(row) {
             this.focus_row = row

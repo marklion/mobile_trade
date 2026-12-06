@@ -26,6 +26,11 @@
                 </template>
               </el-table-column>
               <el-table-column prop="createdAt" label="创建时间" width="165" align="center" />
+              <el-table-column label="操作" width="90" fixed="right" align="center">
+                <template #default="scope">
+                  <el-button type="danger" size="mini" :loading="deleting_group_id === scope.row.id" @click="delete_group(scope.row)">删除</el-button>
+                </template>
+              </el-table-column>
             </el-table>
           </template>
         </page-content>
@@ -104,10 +109,11 @@
               <el-table-column label="完成时间" width="165" align="center">
                 <template #default="scope">{{ scope.row.load_date || '-' }}</template>
               </el-table-column>
-              <el-table-column label="操作" width="250" fixed="right" align="center">
+              <el-table-column label="操作" width="310" fixed="right" align="center">
                 <template #default="scope">
                   <el-button v-if="scope.row.running" type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
                   <el-button v-if="scope.row.running" type="danger" size="mini" @click="cancel_order(scope.row)">取消</el-button>
+                  <el-button v-if="!scope.row.is_settled" type="text" size="mini" @click="open_change_price(scope.row)">调价</el-button>
                   <el-button type="text" size="mini" @click="open_history(scope.row)">历史</el-button>
                 </template>
               </el-table-column>
@@ -212,6 +218,7 @@
         <div v-else-if="!history_loading" class="secondary-text history-empty">暂无历史节点</div>
       </div>
     </el-dialog>
+    <trade-order-price-dialog ref="price_dialog" @changed="price_changed" />
   </el-container>
 </template>
 
@@ -219,6 +226,7 @@
 import PageContent from '@/components/PageContent.vue'
 import TradeContractSelect from '@/components/TradeContractSelect.vue'
 import TradeOrderGroupSelect from '@/components/TradeOrderGroupSelect.vue'
+import TradeOrderPriceDialog from '@/components/TradeOrderPriceDialog.vue'
 import moment from 'moment'
 
 const empty_create_form = () => ({
@@ -237,7 +245,8 @@ export default {
     components: {
         'page-content': PageContent,
         'trade-contract-select': TradeContractSelect,
-        'trade-order-group-select': TradeOrderGroupSelect
+        'trade-order-group-select': TradeOrderGroupSelect,
+        'trade-order-price-dialog': TradeOrderPriceDialog
     },
     data: function() {
         const validate_count = (rule, value, callback) => {
@@ -256,6 +265,7 @@ export default {
             },
             show_create_group_dialog: false,
             creating_group: false,
+            deleting_group_id: null,
             group_form: {
                 name: ''
             },
@@ -473,6 +483,30 @@ export default {
                 }
             })
         },
+        delete_group: async function(row) {
+            try {
+                await this.$confirm(`确定删除采销组合 #${row.id} ${row.name} 吗？删除后不能再用于新订单，已有订单仍保留原组合信息。`, '删除确认', {
+                    confirmButtonText: '确定删除',
+                    cancelButtonText: '取消',
+                    type: 'warning'
+                })
+                this.deleting_group_id = row.id
+                await this.$send_req('/trade/trade_order_group_delete', { id: row.id })
+                this.$message.success('采销组合已删除')
+                if (this.filters.group_id === row.id) {
+                    this.filters.group_id = ''
+                    this.search_orders()
+                }
+                if (this.create_form.group_id === row.id) {
+                    this.create_form.group_id = ''
+                }
+                this.refresh_groups()
+            } catch (error) {
+                console.log(error)
+            } finally {
+                this.deleting_group_id = null
+            }
+        },
         open_create: function() {
             this.create_form = empty_create_form()
             this.selected_vehicle = null
@@ -565,6 +599,12 @@ export default {
                     this.finishing = false
                 }
             })
+        },
+        open_change_price: function(row) {
+            this.$refs.price_dialog.open(row)
+        },
+        price_changed: function() {
+            this.refresh_current()
         },
         open_history: async function(row) {
             this.history_order_id = row.id

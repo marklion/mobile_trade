@@ -218,6 +218,13 @@ module.exports = {
         }
         return await company.createTrade_order_group({ name: trimmed_name });
     },
+    trade_order_group_delete: async function (group_id, company) {
+        let group = await this.get_trade_order_group(group_id, company);
+        if (!group) {
+            throw { err_msg: '采销组合不存在或无权限操作' };
+        }
+        await group.destroy();
+    },
     calculate_trade_order_group: function (orders) {
         let completed_orders = orders.filter(order => !order.running && order.load_date);
         let all_settled = completed_orders.length > 0 && orders.every(order => {
@@ -308,7 +315,7 @@ module.exports = {
             { model: sq.models.vehicle, as: 'main_vehicle', paranoid: false },
             { model: sq.models.vehicle, as: 'behind_vehicle', paranoid: false },
             { model: sq.models.driver, paranoid: false },
-            { model: sq.models.trade_order_group },
+            { model: sq.models.trade_order_group, paranoid: false },
         ];
     },
     format_trade_order: function (record) {
@@ -323,11 +330,12 @@ module.exports = {
         delete order.trade_order_group;
         return order;
     },
-    get_trade_order: async function (trade_order_id, company) {
+    get_trade_order: async function (trade_order_id, company, options = {}) {
         let sq = db_opt.get_sq();
         return await sq.models.trade_order.findOne({
             where: { id: trade_order_id },
             include: this.trade_order_include(company),
+            ...options,
         });
     },
     settlement_search: async function (search_object, company) {
@@ -585,6 +593,40 @@ module.exports = {
             await group.save();
         }
         return this.format_trade_order(await this.get_trade_order(ret.id));
+    },
+    trade_order_change_price: async function (trade_order_id, unit_price, comment, operator, company) {
+        if (!Number.isFinite(unit_price) || unit_price < 0) {
+            throw { err_msg: '单价不能小于0' };
+        }
+        let trimmed_comment = typeof comment === 'string' ? comment.trim() : '';
+        if (!trimmed_comment) {
+            throw { err_msg: '请填写调价原因' };
+        }
+        let sq = db_opt.get_sq();
+        await sq.transaction(async t => {
+            let order = await this.get_trade_order(trade_order_id, company, {
+                transaction: t,
+                lock: t.LOCK.UPDATE,
+            });
+            if (!order) {
+                throw { err_msg: '订单不存在或无权限操作' };
+            }
+            if (order.is_settled) {
+                throw { err_msg: '已结算订单不允许调价' };
+            }
+            let old_price = Number(order.unit_price);
+            order.unit_price = unit_price;
+            await order.save({ transaction: t });
+            let action = `订单调价：单价由${old_price.toFixed(2)}元调整为${Number(unit_price).toFixed(2)}元`;
+            if (trimmed_comment) {
+                action += `，原因：${trimmed_comment}`;
+            }
+            await order.createTrade_history_node({
+                action: action,
+                timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
+                operator: operator || '系统',
+            }, { transaction: t });
+        });
     },
     trade_order_cancel: async function (trade_order_id, operator, company) {
         let order = await this.get_trade_order(trade_order_id, company);

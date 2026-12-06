@@ -106,6 +106,12 @@ Add Trade Order Group
     ${resp}  Req to Server  /trade/trade_order_group_create  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 
+Delete Trade Order Group
+    [Arguments]  ${id}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${id}
+    ${resp}  Req to Server  /trade/trade_order_group_delete  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
 Search Trade Order Group
     [Arguments]  ${token}=${trade_admin_token}  ${page}=${-1}  &{filters}
     ${resp}  Req Get to Server  /trade/trade_order_group_search  ${token}  groups  ${page}  &{filters}
@@ -124,6 +130,15 @@ Create Trade Order
 Search Trade Order
     [Arguments]  ${token}=${trade_admin_token}  ${page}=${-1}  &{filters}
     ${resp}  Req Get to Server  /trade/trade_order_search  ${token}  orders  ${page}  &{filters}
+    RETURN  ${resp}
+
+Change Trade Order Price
+    [Arguments]  ${id}  ${unit_price}  ${token}=${trade_admin_token}  ${exception}=${False}  ${comment}=${None}
+    ${req}  Create Dictionary  id=${id}  unit_price=${unit_price}
+    IF  ${comment} != ${None}
+        Set To Dictionary  ${req}  comment=${comment}
+    END
+    ${resp}  Req to Server  /trade/trade_order_change_price  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 
 Cancel Trade Order

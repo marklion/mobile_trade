@@ -83,6 +83,23 @@ Require Trade Order Group And Isolate Between Companies
     ${permission_error}  Create Trade Order  ${other_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  token=${trade_other_admin_token}  group_id=${group}[id]  exception=${True}
     Should Contain  ${permission_error}  采销组合不存在或无权限操作
 
+Delete Trade Order Group And Keep Existing Order Information
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${group}  Add Trade Order Group  待删除采销组合
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  group_id=${group}[id]
+    ${permission_error}  Delete Trade Order Group  ${group}[id]  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${permission_error}  采销组合不存在或无权限操作
+    ${resp}  Delete Trade Order Group  ${group}[id]
+    Should Be True  ${resp}[result]
+    ${groups}  Search Trade Order Group
+    Length Should Be  ${groups}  0
+    ${orders}  Search Trade Order  group_id=${group}[id]
+    Length Should Be  ${orders}  1
+    Should Be Equal As Numbers  ${orders}[0][id]  ${order}[id]
+    Should Be Equal  ${orders}[0][group][name]  待删除采销组合
+    ${create_error}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  group_id=${group}[id]  exception=${True}
+    Should Contain  ${create_error}  采销组合不存在或无权限操作
+
 Calculate Trade Order Group Profit After All Orders Settled
     ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
     ${group}  Add Trade Order Group  利润测试采销组合
@@ -106,6 +123,44 @@ Calculate Trade Order Group Profit After All Orders Settled
     ${orders}  Search Trade Order  group_id=${group}[id]
     Length Should Be  ${orders}  2
     Should Be Equal As Numbers  ${orders}[0][group][id]  ${group}[id]
+
+Change Trade Order Price And Record History Before Settlement
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${100}
+    ${negative_error}  Change Trade Order Price  ${order}[id]  ${-1}  comment=无效单价  exception=${True}
+    Should Contain  ${negative_error}  单价不能小于0
+    ${reason_error}  Change Trade Order Price  ${order}[id]  ${120}  comment=${EMPTY}  exception=${True}
+    Should Contain  ${reason_error}  请填写调价原因
+    ${permission_error}  Change Trade Order Price  ${order}[id]  ${120}  comment=越权调价  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${permission_error}  订单不存在或无权限操作
+    ${resp}  Change Trade Order Price  ${order}[id]  ${123.45}  comment=协商后调价
+    Should Be True  ${resp}[result]
+    ${orders}  Search Trade Order
+    Length Should Be  ${orders}  1
+    Should Be Equal As Numbers  ${orders}[0][unit_price]  123.45
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  2
+    Should Contain  ${history}[1][action]  订单调价
+    Should Contain  ${history}[1][action]  100.00
+    Should Contain  ${history}[1][action]  123.45
+    Should Contain  ${history}[1][action]  协商后调价
+    Should Be Equal  ${history}[1][operator]  trade_admin_a
+    Finish Trade Order  ${order}[id]  ${10}
+    Change Trade Order Price  ${order}[id]  ${150}  comment=结算前调价
+    ${summary}  Search Trade Settlement  company_id=${trade_other_company}[id]  is_buy=${True}
+    Should Be Equal As Numbers  ${summary}[0][order_amount]  1500
+    ${unsettled}  Get Unsettled Trade Orders  ${trade_other_company}[id]  ${True}
+    Length Should Be  ${unsettled}  1
+    Should Be Equal As Numbers  ${unsettled}[0][unit_price]  150
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  4
+    Should Contain  ${history}[3][action]  123.45
+    Should Contain  ${history}[3][action]  150.00
+    Settle Trade Orders  ${trade_other_company}[id]  ${True}
+    ${settled_error}  Change Trade Order Price  ${order}[id]  ${200}  comment=已结算调价验证  exception=${True}
+    Should Contain  ${settled_error}  已结算订单不允许调价
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  5
 
 Cancel Trade Order
     ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
@@ -201,6 +256,10 @@ Enforce Trade Order RBAC
     No Permission Req to Server  /trade/trade_order_search  ${user_token}  ${empty}
     ${create_req}  Create Dictionary  group_id=${order}[group][id]  contract_id=${first_contract}  main_vehicle_id=${trade_main_vehicle_a_id}  behind_vehicle_id=${trade_behind_vehicle_a_id}  driver_id=${trade_driver_a_id}  unit_price=${100}
     No Permission Req to Server  /trade/trade_order_create  ${user_token}  ${create_req}
+    ${change_price_req}  Create Dictionary  id=${order}[id]  unit_price=${120}  comment=权限验证
+    No Permission Req to Server  /trade/trade_order_change_price  ${user_token}  ${change_price_req}
+    ${delete_group_req}  Create Dictionary  id=${order}[group][id]
+    No Permission Req to Server  /trade/trade_order_group_delete  ${user_token}  ${delete_group_req}
     Add Module To User  ${trade_admin_token}  19912001003  trade  ${True}
     ${orders}  Search Trade Order  ${user_token}
     Length Should Be  ${orders}  1
@@ -208,6 +267,8 @@ Enforce Trade Order RBAC
     ${history}  Req to Server  /trade/trade_order_history  ${user_token}  ${history_req}
     Length Should Be  ${history}[history_nodes]  1
     No Permission Req to Server  /trade/trade_order_create  ${user_token}  ${create_req}
+    No Permission Req to Server  /trade/trade_order_change_price  ${user_token}  ${change_price_req}
+    No Permission Req to Server  /trade/trade_order_group_delete  ${user_token}  ${delete_group_req}
     ${cancel_req}  Create Dictionary  id=${order}[id]
     No Permission Req to Server  /trade/trade_order_cancel  ${user_token}  ${cancel_req}
     ${finish_req}  Create Dictionary  id=${order}[id]  count=${30}  attachment=/uploads/trade_order.jpg  lat=${39.9042}  lon=${116.4074}
