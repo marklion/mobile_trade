@@ -177,6 +177,7 @@ module.exports = {
         count: { type: Number, mean: '装载量', example: 30 },
         load_date: { type: String, mean: '完成时间', example: '2026-01-01 12:00:00' },
         running: { type: Boolean, mean: '是否进行中', example: true },
+        is_settled: { type: Boolean, mean: '是否已结算', example: false },
         contract: {
             type: Object, mean: '合同信息', explain: {
                 id: { type: Number, mean: '合同ID', example: 1 },

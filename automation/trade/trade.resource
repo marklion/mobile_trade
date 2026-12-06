@@ -40,7 +40,7 @@ Trade Contract Reset
 Trade Order Reset
     DB Connect
     Execute Sql String  delete from trade_history_node where tradeOrderId is not null
-    Execute Sql String  delete from trade_cash_node where tradeOrderId is not null
+    Execute Sql String  delete from trade_cash_node
     Disconnect From All Databases
     Clear Table  trade_order
 
@@ -141,4 +141,31 @@ Driver Finish Trade Order
     [Arguments]  ${open_id}  ${trade_order_id}  ${count}  ${exception}=${False}  &{finish_info}
     ${req}  Create Dictionary  open_id=${open_id}  trade_order_id=${trade_order_id}  count=${count}  attachment=/uploads/driver_trade_order.jpg  lat=${31.2304}  lon=${121.4737}  &{finish_info}
     ${resp}  Req to Server  /global/driver_finish_trade_order  none  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Search Trade Settlement
+    [Arguments]  ${token}=${trade_admin_token}  ${page}=${-1}  &{filters}
+    ${resp}  Req Get to Server  /trade/settlement_search  ${token}  settlements  ${page}  &{filters}
+    RETURN  ${resp}
+
+Get Unsettled Trade Orders
+    [Arguments]  ${company_id}  ${is_buy}  ${token}=${trade_admin_token}  ${page}=${-1}
+    ${resp}  Req Get to Server  /trade/settlement_orders  ${token}  orders  ${page}  company_id=${company_id}  is_buy=${is_buy}
+    RETURN  ${resp}
+
+Settle Trade Orders
+    [Arguments]  ${company_id}  ${is_buy}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  company_id=${company_id}  is_buy=${is_buy}
+    ${resp}  Req to Server  /trade/settle_orders  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Charge Trade Balance
+    [Arguments]  ${contract_id}  ${amount}  ${reason}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  contract_id=${contract_id}  amount=${amount}  reason=${reason}
+    ${resp}  Req to Server  /trade/charge_balance  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Get Trade Balance History
+    [Arguments]  ${company_id}  ${is_buy}  ${token}=${trade_admin_token}  ${page}=${-1}
+    ${resp}  Req Get to Server  /trade/balance_history  ${token}  histories  ${page}  company_id=${company_id}  is_buy=${is_buy}
     RETURN  ${resp}

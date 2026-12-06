@@ -137,7 +137,7 @@ module.exports = {
             total: await sq.models.trade_contract.count({ where: where })
         };
     },
-    get_trade_contract: async function (contract_id, company) {
+    get_trade_contract: async function (contract_id, company, options = {}) {
         let sq = db_opt.get_sq();
         let include = [{ model: sq.models.company }];
         if (company) {
@@ -153,7 +153,43 @@ module.exports = {
         return await sq.models.trade_contract.findOne({
             where: { id: contract_id },
             include: include,
+            ...options,
         });
+    },
+    get_settlement_contracts: async function (company, company_id, is_buy, options = {}) {
+        let sq = db_opt.get_sq();
+        let where = {};
+        if (company_id !== undefined) {
+            where.companyId = company_id;
+        }
+        if (is_buy !== undefined) {
+            where.is_buy = is_buy;
+        }
+        return await sq.models.trade_contract.findAll({
+            where: where,
+            include: [
+                { model: sq.models.company },
+                {
+                    model: sq.models.trade_stuff,
+                    required: true,
+                    where: { companyId: company.id },
+                },
+            ],
+            order: [['id', 'ASC']],
+            ...options,
+        });
+    },
+    unsettled_order_where: function (contract_ids) {
+        return {
+            tradeContractId: { [db_opt.Op.in]: contract_ids },
+            is_settled: false,
+            running: false,
+            load_date: { [db_opt.Op.ne]: null },
+            count: { [db_opt.Op.ne]: 0 },
+        };
+    },
+    round_money: function (value) {
+        return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
     },
     trade_order_include: function (company) {
         let sq = db_opt.get_sq();
@@ -195,6 +231,209 @@ module.exports = {
             where: { id: trade_order_id },
             include: this.trade_order_include(company),
         });
+    },
+    settlement_search: async function (search_object, company) {
+        let sq = db_opt.get_sq();
+        let contracts = await this.get_settlement_contracts(company, search_object.company_id, search_object.is_buy);
+        let contract_map = new Map();
+        let group_map = new Map();
+        contracts.forEach(contract => {
+            let key = `${contract.companyId}-${contract.is_buy}`;
+            if (!group_map.has(key)) {
+                group_map.set(key, {
+                    company: {
+                        id: contract.company.id,
+                        name: contract.company.name,
+                    },
+                    is_buy: contract.is_buy,
+                    order_count: 0,
+                    order_amount: 0,
+                    balance: 0,
+                    contracts: [],
+                });
+            }
+            let group = group_map.get(key);
+            group.contracts.push({
+                id: contract.id,
+                balance: contract.balance,
+                stuff: {
+                    id: contract.trade_stuff.id,
+                    name: contract.trade_stuff.name,
+                },
+            });
+            group.balance = this.round_money(group.balance + contract.balance);
+            contract_map.set(contract.id, contract);
+        });
+        let contract_ids = Array.from(contract_map.keys());
+        if (contract_ids.length > 0) {
+            let orders = await sq.models.trade_order.findAll({
+                where: this.unsettled_order_where(contract_ids),
+            });
+            orders.forEach(order => {
+                let contract = contract_map.get(order.tradeContractId);
+                let group = group_map.get(`${contract.companyId}-${contract.is_buy}`);
+                group.order_count += 1;
+                group.order_amount = this.round_money(group.order_amount + this.round_money(order.count * order.unit_price));
+            });
+        }
+        let settlements = Array.from(group_map.values()).sort((a, b) => {
+            let company_compare = a.company.name.localeCompare(b.company.name, 'zh-Hans-CN');
+            return company_compare || Number(b.is_buy) - Number(a.is_buy);
+        });
+        return {
+            settlements: settlements.slice(search_object.pageNo * 20, search_object.pageNo * 20 + 20),
+            total: settlements.length,
+        };
+    },
+    settlement_orders: async function (search_object, company) {
+        let sq = db_opt.get_sq();
+        let contracts = await this.get_settlement_contracts(company, search_object.company_id, search_object.is_buy);
+        let contract_ids = contracts.map(contract => contract.id);
+        if (contract_ids.length === 0) {
+            return { orders: [], total: 0 };
+        }
+        let where = this.unsettled_order_where(contract_ids);
+        let orders = await sq.models.trade_order.findAll({
+            where: where,
+            include: this.trade_order_include(company),
+            order: [['id', 'DESC']],
+            limit: 20,
+            offset: search_object.pageNo * 20,
+        });
+        return {
+            orders: orders.map(this.format_trade_order),
+            total: await sq.models.trade_order.count({ where: where }),
+        };
+    },
+    change_contract_balance: async function (contract, amount, operator, reason, transaction) {
+        let balance_before = this.round_money(contract.balance);
+        let balance_after = this.round_money(balance_before + amount);
+        contract.balance = balance_after;
+        await contract.save({ transaction: transaction });
+        return await contract.createTrade_cash_node({
+            amount: this.round_money(amount),
+            balance_before: balance_before,
+            balance_after: balance_after,
+            reason: reason,
+            timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
+            operator: operator || '系统',
+        }, { transaction: transaction });
+    },
+    settle_orders: async function (company_id, is_buy, operator, company) {
+        let sq = db_opt.get_sq();
+        return await sq.transaction(async t => {
+            let contracts = await this.get_settlement_contracts(company, company_id, is_buy, {
+                transaction: t,
+                lock: t.LOCK.UPDATE,
+            });
+            if (contracts.length === 0) {
+                throw { err_msg: '合同不存在或无权限操作' };
+            }
+            let contract_ids = contracts.map(contract => contract.id);
+            let orders = await sq.models.trade_order.findAll({
+                where: this.unsettled_order_where(contract_ids),
+                transaction: t,
+                lock: t.LOCK.UPDATE,
+            });
+            if (orders.length === 0) {
+                throw { err_msg: '没有待结算订单' };
+            }
+            let total_amount = 0;
+            let timestamp = moment().format('YYYY-MM-DD HH:mm:ss');
+            for (let contract of contracts) {
+                let contract_orders = orders.filter(order => order.tradeContractId === contract.id);
+                if (contract_orders.length === 0) {
+                    continue;
+                }
+                let contract_amount = this.round_money(contract_orders.reduce((sum, order) => {
+                    return sum + this.round_money(order.count * order.unit_price);
+                }, 0));
+                let delta = contract.is_buy ? -contract_amount : contract_amount;
+                await this.change_contract_balance(
+                    contract,
+                    delta,
+                    operator,
+                    `订单结算，共${contract_orders.length}笔，金额${contract_amount.toFixed(2)}元`,
+                    t
+                );
+                for (let order of contract_orders) {
+                    order.is_settled = true;
+                    await order.save({ transaction: t });
+                    await order.createTrade_history_node({
+                        action: '订单结算',
+                        timestamp: timestamp,
+                        operator: operator || '系统',
+                    }, { transaction: t });
+                }
+                total_amount = this.round_money(total_amount + contract_amount);
+            }
+            return {
+                result: true,
+                order_count: orders.length,
+                amount: total_amount,
+                balance: this.round_money(contracts.reduce((sum, contract) => sum + contract.balance, 0)),
+            };
+        });
+    },
+    charge_balance: async function (contract_id, amount, reason, operator, company) {
+        if (!Number.isFinite(amount) || amount <= 0) {
+            throw { err_msg: '金额必须大于0' };
+        }
+        let trimmed_reason = typeof reason === 'string' ? reason.trim() : '';
+        if (!trimmed_reason) {
+            throw { err_msg: '请填写理由' };
+        }
+        let sq = db_opt.get_sq();
+        return await sq.transaction(async t => {
+            let contract = await this.get_trade_contract(contract_id, company, {
+                transaction: t,
+                lock: t.LOCK.UPDATE,
+            });
+            if (!contract) {
+                throw { err_msg: '合同不存在或无权限操作' };
+            }
+            let delta = contract.is_buy ? amount : -amount;
+            await this.change_contract_balance(
+                contract,
+                delta,
+                operator,
+                `${contract.is_buy ? '预付' : '预收'}：${trimmed_reason}`,
+                t
+            );
+            return {
+                result: true,
+                balance: contract.balance,
+            };
+        });
+    },
+    balance_history: async function (search_object, company) {
+        let sq = db_opt.get_sq();
+        let contracts = await this.get_settlement_contracts(company, search_object.company_id, search_object.is_buy);
+        let contract_ids = contracts.map(contract => contract.id);
+        if (contract_ids.length === 0) {
+            return { histories: [], total: 0 };
+        }
+        let resp = await sq.models.trade_cash_node.findAndCountAll({
+            where: { tradeContractId: { [db_opt.Op.in]: contract_ids } },
+            order: [['id', 'DESC']],
+            limit: 20,
+            offset: search_object.pageNo * 20,
+        });
+        let contract_map = new Map(contracts.map(contract => [contract.id, contract]));
+        let histories = resp.rows.map(record => {
+            let history = record.toJSON();
+            let contract = contract_map.get(history.tradeContractId);
+            history.contract = {
+                id: contract.id,
+                balance: contract.balance,
+                stuff: {
+                    id: contract.trade_stuff.id,
+                    name: contract.trade_stuff.name,
+                },
+            };
+            return history;
+        });
+        return { histories: histories, total: resp.count };
     },
     trade_order_create: async function (trade_order_req, operator, company) {
         let sq = db_opt.get_sq();

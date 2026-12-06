@@ -174,3 +174,77 @@ Enforce Trade Order RBAC
     No Permission Req to Server  /trade/trade_order_cancel  ${user_token}  ${cancel_req}
     ${finish_req}  Create Dictionary  id=${order}[id]  count=${30}  attachment=/uploads/trade_order.jpg  lat=${39.9042}  lon=${116.4074}
     No Permission Req to Server  /trade/trade_order_finish  ${user_token}  ${finish_req}
+
+Settle Completed Non Zero Buy Trade Orders
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${first_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${second_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_b_id}  ${trade_behind_vehicle_b_id}  ${trade_driver_b_id}  unit_price=${200}
+    ${running_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    Finish Trade Order  ${first_order}[id]  ${10}
+    Finish Trade Order  ${second_order}[id]  ${5}
+    ${charge}  Charge Trade Balance  ${first_contract}  ${500}  采购预付款
+    Should Be Equal As Numbers  ${charge}[balance]  500
+    ${summary}  Search Trade Settlement  company_id=${trade_other_company}[id]  is_buy=${True}
+    Length Should Be  ${summary}  1
+    Should Be Equal As Numbers  ${summary}[0][order_count]  2
+    Should Be Equal As Numbers  ${summary}[0][order_amount]  2000
+    Should Be Equal As Numbers  ${summary}[0][balance]  500
+    ${unsettled}  Get Unsettled Trade Orders  ${trade_other_company}[id]  ${True}
+    Length Should Be  ${unsettled}  2
+    ${settled}  Settle Trade Orders  ${trade_other_company}[id]  ${True}
+    Should Be Equal As Numbers  ${settled}[order_count]  2
+    Should Be Equal As Numbers  ${settled}[amount]  2000
+    Should Be Equal As Numbers  ${settled}[balance]  -1500
+    ${finished_orders}  Search Trade Order  contract_id=${first_contract}  running=${False}
+    Length Should Be  ${finished_orders}  2
+    Should Be True  ${finished_orders}[0][is_settled]
+    Should Be True  ${finished_orders}[1][is_settled]
+    ${remaining}  Get Unsettled Trade Orders  ${trade_other_company}[id]  ${True}
+    Length Should Be  ${remaining}  0
+    ${duplicate_error}  Settle Trade Orders  ${trade_other_company}[id]  ${True}  exception=${True}
+    Should Contain  ${duplicate_error}  没有待结算订单
+    ${history}  Get Trade Balance History  ${trade_other_company}[id]  ${True}
+    Length Should Be  ${history}  2
+    Should Be Equal As Numbers  ${history}[0][balance_before]  500
+    Should Be Equal As Numbers  ${history}[0][amount]  -2000
+    Should Be Equal As Numbers  ${history}[0][balance_after]  -1500
+    Should Contain  ${history}[0][reason]  订单结算
+    Should Be Equal As Numbers  ${history}[1][balance_before]  0
+    Should Be Equal As Numbers  ${history}[1][amount]  500
+    Should Contain  ${history}[1][reason]  预付：采购预付款
+
+Settle Sale Orders And Record Advance Receipt
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${sale_stuff}  Add Trade Stuff  trade_order_sale_settlement
+    Add Trade Contract  ${sale_stuff}[id]  ${trade_other_company}[id]  is_buy=${False}
+    ${sale_contracts}  Search Trade Contract  stuffId=${sale_stuff}[id]
+    ${sale_contract}  Set Variable  ${sale_contracts}[0][id]
+    ${order}  Create Trade Order  ${sale_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${50}
+    Finish Trade Order  ${order}[id]  ${8}
+    ${receipt}  Charge Trade Balance  ${sale_contract}  ${100}  销售预收款
+    Should Be Equal As Numbers  ${receipt}[balance]  -100
+    ${settled}  Settle Trade Orders  ${trade_other_company}[id]  ${False}
+    Should Be Equal As Numbers  ${settled}[amount]  400
+    Should Be Equal As Numbers  ${settled}[balance]  300
+    ${history}  Get Trade Balance History  ${trade_other_company}[id]  ${False}
+    Length Should Be  ${history}  2
+    Should Be Equal As Numbers  ${history}[0][balance_before]  -100
+    Should Be Equal As Numbers  ${history}[0][amount]  400
+    Should Be Equal As Numbers  ${history}[0][balance_after]  300
+    Should Be Equal As Numbers  ${history}[1][amount]  -100
+    Should Contain  ${history}[1][reason]  预收：销售预收款
+
+Validate Trade Settlement Permission And Input
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${zero_error}  Charge Trade Balance  ${first_contract}  ${0}  无效金额  exception=${True}
+    Should Contain  ${zero_error}  金额必须大于0
+    ${reason_error}  Charge Trade Balance  ${first_contract}  ${100}  ${EMPTY}  exception=${True}
+    Should Contain  ${reason_error}  请填写理由
+    ${permission_error}  Charge Trade Balance  ${first_contract}  ${100}  越权操作  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${permission_error}  无权限
+    ${settle_error}  Settle Trade Orders  ${trade_other_company}[id]  ${True}  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${settle_error}  无权限
+    ${other_summary}  Search Trade Settlement  ${trade_other_admin_token}
+    Length Should Be  ${other_summary}  0
+    ${other_history}  Get Trade Balance History  ${trade_other_company}[id]  ${True}  token=${trade_other_admin_token}
+    Length Should Be  ${other_history}  0

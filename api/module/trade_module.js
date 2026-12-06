@@ -19,6 +19,7 @@ const contract_resp = {
     begin_date: { type: String, mean: '开始日期', example: '2024-01-01' },
     end_date: { type: String, mean: '结束日期', example: '2024-12-31' },
     is_enable: { type: Boolean, mean: '是否启用', example: true },
+    balance: { type: Number, mean: '合同余额', example: 1000 },
     company: {
         type: Object, mean: '公司信息', explain: {
             id: { type: Number, mean: '公司ID', example: 1 },
@@ -32,6 +33,42 @@ const contract_resp = {
         }
     }
 }
+
+const settlement_contract_resp = {
+    id: { type: Number, mean: '合同ID', example: 1 },
+    balance: { type: Number, mean: '合同余额', example: 1000 },
+    stuff: {
+        type: Object, mean: '物料信息', explain: {
+            id: { type: Number, mean: '物料ID', example: 1 },
+            name: { type: String, mean: '物料名称', example: '物料A' },
+        }
+    }
+};
+
+const settlement_resp = {
+    company: {
+        type: Object, mean: '往来公司', explain: {
+            id: { type: Number, mean: '公司ID', example: 1 },
+            name: { type: String, mean: '公司名称', example: '公司A' },
+        }
+    },
+    is_buy: { type: Boolean, mean: '是否采购', example: true },
+    order_count: { type: Number, mean: '待结算订单数', example: 2 },
+    order_amount: { type: Number, mean: '待结算订单金额', example: 6000 },
+    balance: { type: Number, mean: '当前余额合计', example: 1000 },
+    contracts: { type: Array, mean: '合同余额明细', explain: settlement_contract_resp },
+};
+
+const balance_history_resp = {
+    id: { type: Number, mean: '历史节点ID', example: 1 },
+    timestamp: { type: String, mean: '操作时间', example: '2026-01-01 12:00:00' },
+    operator: { type: String, mean: '操作人', example: '张三' },
+    balance_before: { type: Number, mean: '变化前余额', example: 1000 },
+    amount: { type: Number, mean: '变化量', example: -100 },
+    balance_after: { type: Number, mean: '变化后余额', example: 900 },
+    reason: { type: String, mean: '变化理由', example: '订单结算' },
+    contract: { type: Object, mean: '合同信息', explain: settlement_contract_resp },
+};
 
 module.exports = {
     name: 'trade',
@@ -222,6 +259,98 @@ module.exports = {
                 await trade_lib.update_contract(body.id, body);
                 return { result: true };
             }
+        },
+        settlement_search: {
+            name: '查询贸易结算汇总',
+            description: '按往来公司和合同类型汇总待结算订单及当前余额',
+            is_write: false,
+            is_get_api: true,
+            params: {
+                company_id: { type: Number, have_to: false, mean: '往来公司ID', example: 1 },
+                is_buy: { type: Boolean, have_to: false, mean: '是否采购', example: true },
+            },
+            result: {
+                settlements: { type: Array, mean: '结算汇总列表', explain: settlement_resp },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.settlement_search(body, company);
+            },
+        },
+        settlement_orders: {
+            name: '查询待结算贸易订单',
+            description: '查询指定往来公司和合同类型下已完成、装载量不为0且未结算的订单',
+            is_write: false,
+            is_get_api: true,
+            params: {
+                company_id: { type: Number, have_to: true, mean: '往来公司ID', example: 1 },
+                is_buy: { type: Boolean, have_to: true, mean: '是否采购', example: true },
+            },
+            result: {
+                orders: { type: Array, mean: '待结算订单列表', explain: api_param_result_define.trade_order_detail },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.settlement_orders(body, company);
+            },
+        },
+        settle_orders: {
+            name: '一键结算贸易订单',
+            description: '结算指定往来公司和合同类型下的全部待结算订单并更新对应合同余额',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                company_id: { type: Number, have_to: true, mean: '往来公司ID', example: 1 },
+                is_buy: { type: Boolean, have_to: true, mean: '是否采购', example: true },
+            },
+            result: {
+                result: { type: Boolean, mean: '操作结果', example: true },
+                order_count: { type: Number, mean: '本次结算订单数', example: 2 },
+                amount: { type: Number, mean: '本次结算总金额', example: 6000 },
+                balance: { type: Number, mean: '结算后余额合计', example: 1000 },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                let user = await rbac_lib.get_user_by_token(token);
+                return await trade_lib.settle_orders(body.company_id, body.is_buy, user.name, company);
+            },
+        },
+        charge_balance: {
+            name: '贸易预收预付',
+            description: '采购合同登记预付并增加余额，销售合同登记预收并减少余额',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                contract_id: { type: Number, have_to: true, mean: '合同ID', example: 1 },
+                amount: { type: Number, have_to: true, mean: '金额', example: 1000 },
+                reason: { type: String, have_to: true, mean: '理由', example: '银行转账' },
+            },
+            result: {
+                result: { type: Boolean, mean: '操作结果', example: true },
+                balance: { type: Number, mean: '调整后合同余额', example: 2000 },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                let user = await rbac_lib.get_user_by_token(token);
+                return await trade_lib.charge_balance(body.contract_id, body.amount, body.reason, user.name, company);
+            },
+        },
+        balance_history: {
+            name: '查询贸易余额历史',
+            description: '查询指定往来公司和合同类型下所有合同的余额变化节点',
+            is_write: false,
+            is_get_api: true,
+            params: {
+                company_id: { type: Number, have_to: true, mean: '往来公司ID', example: 1 },
+                is_buy: { type: Boolean, have_to: true, mean: '是否采购', example: true },
+            },
+            result: {
+                histories: { type: Array, mean: '余额历史节点', explain: balance_history_resp },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.balance_history(body, company);
+            },
         },
         trade_order_create: {
             name: '创建贸易订单',

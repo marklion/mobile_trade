@@ -58,6 +58,11 @@
                 <el-tag :type="status_type(scope.row)">{{ status_text(scope.row) }}</el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="结算状态" width="100" align="center">
+              <template #default="scope">
+                <el-tag :type="scope.row.is_settled ? 'success' : 'info'">{{ scope.row.is_settled ? '已结算' : '未结算' }}</el-tag>
+              </template>
+            </el-table-column>
             <el-table-column label="完成时间" width="165" align="center">
               <template #default="scope">{{ scope.row.load_date || '-' }}</template>
             </el-table-column>

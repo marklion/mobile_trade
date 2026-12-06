@@ -641,7 +641,8 @@ let db_opt = {
             unit_price: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('unit_price')},
             count: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('count') },
             load_date:{ type: DataTypes.STRING, allowNull: true },
-            running: { type: DataTypes.BOOLEAN }
+            running: { type: DataTypes.BOOLEAN },
+            is_settled: { type: DataTypes.BOOLEAN, defaultValue: false }
         },
         trade_group:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
@@ -661,6 +662,9 @@ let db_opt = {
         trade_cash_node:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
             amount: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('amount') },
+            balance_before: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('balance_before') },
+            balance_after: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('balance_after') },
+            reason: { type: DataTypes.STRING(2048), allowNull: true },
             timestamp: { type: DataTypes.STRING, allowNull: true },
             operator: { type: DataTypes.STRING, allowNull: true }
         },

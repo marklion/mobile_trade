@@ -161,6 +161,12 @@ export const asyncRoutes = [
         component: () => import('@/views/trade/TradeOrder'),
         name: 'TradeOrder',
         meta: { title: '贸易订单', roles: ['trade'] }
+      },
+      {
+        path: 'settlement',
+        component: () => import('@/views/trade/TradeSettlement'),
+        name: 'TradeSettlement',
+        meta: { title: '贸易结算', roles: ['trade'] }
       }
     ]
   },
