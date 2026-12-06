@@ -98,6 +98,14 @@ module.exports = {
                 err_msg: '合同已存在'
             }
         }
+        const identity_changed = exist_record.tradeStuffId !== trade_contract_req.stuff_id
+            || exist_record.companyId !== trade_contract_req.company_id
+            || exist_record.is_buy !== trade_contract_req.is_buy;
+        if (identity_changed && (exist_record.balance !== 0
+            || await exist_record.countTrade_orders({ paranoid: false }) > 0
+            || await exist_record.countTrade_cash_nodes({ paranoid: false }) > 0)) {
+            throw { err_msg: '合同已有订单、资金记录或余额，不能修改物料、交易公司或合同类型' };
+        }
         exist_record.tradeStuffId = trade_contract_req.stuff_id;
         exist_record.companyId = trade_contract_req.company_id;
         exist_record.is_buy = trade_contract_req.is_buy;
