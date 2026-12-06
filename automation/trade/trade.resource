@@ -159,7 +159,7 @@ Get Trade Order Linked Plan
 Change Trade Order Price
     [Arguments]  ${id}  ${unit_price}  ${token}=${trade_admin_token}  ${exception}=${False}  ${comment}=${None}
     ${req}  Create Dictionary  id=${id}  unit_price=${unit_price}
-    IF  ${comment} != ${None}
+    IF  $comment is not None
         Set To Dictionary  ${req}  comment=${comment}
     END
     ${resp}  Req to Server  /trade/trade_order_change_price  ${token}  ${req}  exception=${exception}

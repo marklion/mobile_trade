@@ -398,7 +398,10 @@ Validate Trade Settlement Permission And Input
     ${settle_error}  Settle Trade Orders  ${trade_other_company}[id]  ${True}  token=${trade_other_admin_token}  exception=${True}
     Should Contain  ${settle_error}  无权限
     ${other_summary}  Search Trade Settlement  ${trade_other_admin_token}
-    Length Should Be  ${other_summary}  0
+    Length Should Be  ${other_summary}  1
+    Should Be Equal As Numbers  ${other_summary}[0][company][id]  ${trade_company}[id]
+    Length Should Be  ${other_summary}[0][contracts]  1
+    Should Be Equal As Numbers  ${other_summary}[0][contracts][0][id]  ${other_contract}
     ${other_history}  Get Trade Balance History  ${trade_other_company}[id]  ${True}  token=${trade_other_admin_token}
     Length Should Be  ${other_history}  0
 
@@ -438,7 +441,6 @@ Linked Purchase Plan Completes Trade Order After Delivery
     Should Be Equal As Numbers  ${plan}[status]  0
     ${plan_req}  Create Dictionary  plan_id=${plan}[id]
     Req to Server  /sale_management/order_sale_confirm  ${trade_other_admin_token}  ${plan_req}
-    Req to Server  /sale_management/order_sale_pay  ${trade_other_admin_token}  ${plan_req}
     DB Connect
     Execute Sql String  update company set pos_lat = 30.123456789, pos_lon = 120.987654321 where id = ${trade_other_company}[id]
     Disconnect From All Databases
@@ -520,7 +522,6 @@ Abnormal Plan Close Unlinks And Trade Cancel Closes Plan First
     ${order}  Req to Server  /trade/trade_order_link  ${trade_admin_token}  ${link_req}
     ${plan_req}  Create Dictionary  plan_id=${order}[plan_id]
     Req to Server  /sale_management/order_sale_confirm  ${trade_other_admin_token}  ${plan_req}
-    Req to Server  /sale_management/order_sale_pay  ${trade_other_admin_token}  ${plan_req}
     DB Connect
     Execute Sql String  update plan set enter_time = now() where id = ${order}[plan_id]
     Disconnect From All Databases
