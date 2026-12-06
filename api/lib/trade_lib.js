@@ -24,6 +24,9 @@ module.exports = {
                 err_msg: '物料不存在'
             }
         }
+        if (await exist_record.countTrade_contracts({ paranoid: false }) > 0) {
+            throw { err_msg: '物料已关联合同，不能删除' };
+        }
         await exist_record.destroy();
     },
     update_stuff: async function (id, name, expect_load) {
