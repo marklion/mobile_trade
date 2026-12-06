@@ -39,7 +39,10 @@
       <section class="trade-section">
         <div class="section-header">
           <h3>贸易订单列表</h3>
-          <el-button type="success" icon="el-icon-plus" @click="open_create">创建订单</el-button>
+          <div>
+            <el-button icon="el-icon-upload2" @click="open_import">Excel 批量导入</el-button>
+            <el-button type="success" icon="el-icon-plus" @click="open_create">创建订单</el-button>
+          </div>
         </div>
         <div class="trade-toolbar">
           <trade-order-group-select v-model="filters.group_id" placeholder="全部采销组合" style="width: 220px;" />
@@ -186,6 +189,49 @@
         <el-button type="primary" :loading="creating" @click="create_order">确定</el-button>
       </template>
     </el-dialog>
+    <el-dialog title="Excel 批量创建贸易订单" :visible.sync="show_import_dialog" width="1080px" :close-on-click-modal="false" :close-on-press-escape="!import_busy" :show-close="!import_busy">
+      <el-form ref="import_form" :model="import_form" :rules="create_rules" label-width="100px" inline>
+        <el-form-item label="采销组合" prop="group_id">
+          <trade-order-group-select v-model="import_form.group_id" :disabled="importing" style="width: 280px;" />
+        </el-form-item>
+        <el-form-item label="贸易合同" prop="contract_id">
+          <trade-contract-select v-model="import_form.contract_id" only-enabled placeholder="请选择已启用合同" :disabled="importing" style="width: 360px;" @select="import_contract_selected" />
+        </el-form-item>
+      </el-form>
+      <div class="import-actions">
+        <el-upload ref="import_upload" action="#" accept=".xlsx" :auto-upload="false" :show-file-list="false" :disabled="import_busy" :on-change="import_file_changed">
+          <el-button type="primary" icon="el-icon-upload2" :loading="import_parsing" :disabled="importing">选择 XLSX 文件</el-button>
+        </el-upload>
+        <el-button icon="el-icon-download" :disabled="importing" @click="download_import_template">下载模板</el-button>
+        <span v-if="import_file_name" class="secondary-text">{{ import_file_name }}</span>
+      </div>
+      <el-alert title="组合和合同在上方统一选择；表格从第二行开始填写主车牌、挂车牌、司机姓名、司机电话和单价。创建失败的行可修正文件后重新导入。" type="info" :closable="false" show-icon />
+      <div v-if="import_rows.length > 0" class="import-summary">
+        共 {{ import_rows.length }} 行，待创建或重试 {{ import_pending_rows.length }} 行，创建成功 {{ import_success_count }} 行，失败 {{ import_failed_count }} 行
+      </div>
+      <el-table v-if="import_rows.length > 0" :data="import_rows" border stripe max-height="360" class="import-table">
+        <el-table-column prop="row_number" label="Excel 行号" width="90" align="center" />
+        <el-table-column prop="main_vehicle_plate" label="主车牌" min-width="110" />
+        <el-table-column prop="behind_vehicle_plate" label="挂车牌" min-width="110" />
+        <el-table-column prop="driver_name" label="司机姓名" min-width="100" />
+        <el-table-column prop="driver_phone" label="司机电话" min-width="120" />
+        <el-table-column label="单价" width="100" align="right">
+          <template #default="scope">{{ scope.row.unit_price === null ? '-' : format_number(scope.row.unit_price) }}</template>
+        </el-table-column>
+        <el-table-column label="结果" min-width="230">
+          <template #default="scope">
+            <el-tag v-if="scope.row.status === 'success'" type="success">创建成功 #{{ scope.row.order_id }}</el-tag>
+            <span v-else-if="scope.row.status === 'creating'"><i class="el-icon-loading" /> 正在创建</span>
+            <span v-else-if="scope.row.error" class="import-error">{{ scope.row.error }}</span>
+            <span v-else>待创建</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button :disabled="import_busy" @click="show_import_dialog = false">关闭</el-button>
+        <el-button type="primary" :loading="importing" :disabled="import_busy || import_pending_rows.length === 0" @click="create_imported_orders">批量创建</el-button>
+      </template>
+    </el-dialog>
     <el-dialog :title="`关联贸易订单 #${link_order ? link_order.id : ''} 的采购计划`" :visible.sync="show_link_dialog" width="520px" append-to-body :close-on-click-modal="false">
       <div v-loading="link_loading">
         <el-alert title="提交后将基于当前贸易订单创建工厂采购计划" type="info" :closable="false" show-icon />
@@ -291,6 +337,14 @@ const empty_create_form = () => ({
     unit_price: 0
 })
 
+const empty_import_form = () => ({
+    group_id: '',
+    contract_id: '',
+    contract_is_buy: null
+})
+
+const import_headers = ['主车牌', '挂车牌', '司机姓名', '司机电话', '单价']
+
 export default {
     name: 'TradeOrder',
     components: {
@@ -336,6 +390,12 @@ export default {
             create_form_version: 0,
             create_form: empty_create_form(),
             selected_vehicle: null,
+            show_import_dialog: false,
+            import_form: empty_import_form(),
+            import_rows: [],
+            import_file_name: '',
+            import_parsing: false,
+            importing: false,
             link_order: null,
             link_contracts: [],
             link_loading: false,
@@ -422,11 +482,17 @@ export default {
         vehicle_pair_url: function() {
             return `/${this.vehicle_api_prefix}/get_vehicle_pair`
         },
-        vehicle_fetch_url: function() {
-            return `/${this.vehicle_api_prefix}/fetch_vehicle`
+        import_busy: function() {
+            return this.import_parsing || this.importing
         },
-        driver_fetch_url: function() {
-            return `/${this.vehicle_api_prefix}/fetch_driver`
+        import_pending_rows: function() {
+            return this.import_rows.filter(row => row.status === 'ready' || row.status === 'error')
+        },
+        import_success_count: function() {
+            return this.import_rows.filter(row => row.status === 'success').length
+        },
+        import_failed_count: function() {
+            return this.import_rows.filter(row => row.status === 'invalid' || row.status === 'error').length
         },
         available_link_stuff: function() {
             const contract = this.link_contracts.find(item => item.id === this.link_form.contract_id)
@@ -646,22 +712,229 @@ export default {
             this.create_form_version += 1
             this.show_create_dialog = true
         },
-        make_create_request: async function() {
-            const [main_vehicle, behind_vehicle, driver] = await Promise.all([
-                this.$send_req(this.vehicle_fetch_url, { plate: this.create_form.main_vehicle_plate }),
-                this.$send_req(this.vehicle_fetch_url, { plate: this.create_form.behind_vehicle_plate }),
-                this.$send_req(this.driver_fetch_url, {
-                    phone: this.create_form.driver_phone,
-                    name: this.create_form.driver_name
+        open_import: function() {
+            this.import_form = empty_import_form()
+            this.import_rows = []
+            this.import_file_name = ''
+            this.show_import_dialog = true
+            this.$nextTick(() => {
+                if (this.$refs.import_form) {
+                    this.$refs.import_form.clearValidate()
+                }
+                if (this.$refs.import_upload) {
+                    this.$refs.import_upload.clearFiles()
+                }
+            })
+        },
+        import_contract_selected: function(contract) {
+            this.import_form.contract_is_buy = contract ? contract.is_buy : null
+        },
+        download_import_template: async function() {
+            try {
+                const Excel = require('exceljs')
+                const workbook = new Excel.Workbook()
+                const worksheet = workbook.addWorksheet('贸易订单导入')
+                worksheet.columns = [
+                    { header: '主车牌', key: 'main_vehicle_plate', width: 18 },
+                    { header: '挂车牌', key: 'behind_vehicle_plate', width: 18 },
+                    { header: '司机姓名', key: 'driver_name', width: 16 },
+                    { header: '司机电话', key: 'driver_phone', width: 20 },
+                    { header: '单价', key: 'unit_price', width: 14 }
+                ]
+                worksheet.addRow({
+                    main_vehicle_plate: '京A12345',
+                    behind_vehicle_plate: '京A1234挂',
+                    driver_name: '张三',
+                    driver_phone: '13800138000',
+                    unit_price: 100
                 })
+                worksheet.getRow(1).font = { bold: true }
+                worksheet.getRow(1).alignment = { horizontal: 'center' }
+                const buffer = await workbook.xlsx.writeBuffer()
+                const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+                const url = URL.createObjectURL(blob)
+                const link = document.createElement('a')
+                link.href = url
+                link.download = '贸易订单导入模板.xlsx'
+                document.body.appendChild(link)
+                link.click()
+                document.body.removeChild(link)
+                URL.revokeObjectURL(url)
+            } catch (error) {
+                console.error(error)
+                this.$message.error('模板下载失败，请重试')
+            }
+        },
+        import_file_changed: async function(file) {
+            const raw_file = file.raw
+            if (this.$refs.import_upload) {
+                this.$refs.import_upload.clearFiles()
+            }
+            if (!raw_file || !/\.xlsx$/i.test(raw_file.name)) {
+                this.$message.warning('请选择 .xlsx 格式的文件')
+                return
+            }
+            this.import_parsing = true
+            this.import_rows = []
+            this.import_file_name = raw_file.name
+            try {
+                this.import_rows = await this.read_import_rows(raw_file)
+                if (this.import_rows.length === 0) {
+                    throw new Error('文件中没有可导入的数据')
+                }
+                const invalid_count = this.import_rows.filter(row => row.status === 'invalid').length
+                this.$message({
+                    type: invalid_count > 0 ? 'warning' : 'success',
+                    message: `已读取 ${this.import_rows.length} 行` + (invalid_count > 0 ? `，其中 ${invalid_count} 行数据有误` : '，请确认后批量创建'),
+                    duration: 5000
+                })
+            } catch (error) {
+                console.error(error)
+                this.import_file_name = ''
+                this.$message.error(error.message || '文件解析失败，请使用下载的模板')
+            } finally {
+                this.import_parsing = false
+            }
+        },
+        read_import_rows: async function(file) {
+            const Excel = require('exceljs')
+            const workbook = new Excel.Workbook()
+            await workbook.xlsx.load(await file.arrayBuffer())
+            const worksheet = workbook.getWorksheet(1)
+            if (!worksheet) {
+                throw new Error('文件中没有工作表')
+            }
+            const headers = worksheet.getRow(1)
+            for (let index = 0; index < import_headers.length; index++) {
+                const header = headers.getCell(index + 1).text.replace(/\s/g, '')
+                if (header !== import_headers[index]) {
+                    throw new Error('表格表头不正确，请使用下载的模板')
+                }
+            }
+            const rows = []
+            worksheet.eachRow((row, row_number) => {
+                if (row_number === 1) {
+                    return
+                }
+                const values = import_headers.map((header, index) => row.getCell(index + 1).text.trim())
+                if (values.every(value => value === '')) {
+                    return
+                }
+                const unit_price_text = values[4]
+                const import_row = {
+                    row_number,
+                    main_vehicle_plate: values[0].toUpperCase().replace(/\s/g, ''),
+                    behind_vehicle_plate: values[1].toUpperCase().replace(/\s/g, ''),
+                    driver_name: values[2],
+                    driver_phone: values[3].replace(/\s/g, ''),
+                    unit_price: unit_price_text === '' ? null : Number(unit_price_text),
+                    status: 'ready',
+                    error: '',
+                    order_id: null
+                }
+                const errors = this.validate_import_row(import_row)
+                if (errors.length > 0) {
+                    import_row.status = 'invalid'
+                    import_row.error = errors.join('；')
+                }
+                rows.push(import_row)
+            })
+            return rows
+        },
+        validate_import_row: function(row) {
+            const errors = []
+            if (!row.main_vehicle_plate) {
+                errors.push('主车牌不能为空')
+            } else if (!this.isCarNo(row.main_vehicle_plate)) {
+                errors.push('主车牌格式不正确')
+            }
+            if (!row.behind_vehicle_plate) {
+                errors.push('挂车牌不能为空')
+            } else if (!this.isCarNo(row.behind_vehicle_plate)) {
+                errors.push('挂车牌格式不正确')
+            }
+            if (!row.driver_name) {
+                errors.push('司机姓名不能为空')
+            } else if (!/^[\u4e00-\u9fa5·]{2,10}$/.test(row.driver_name)) {
+                errors.push('司机姓名格式不正确')
+            }
+            if (!row.driver_phone) {
+                errors.push('司机电话不能为空')
+            } else if (!/^1[3-9]\d{9}$/.test(row.driver_phone)) {
+                errors.push('司机电话格式不正确')
+            }
+            if (row.unit_price === null || !Number.isFinite(row.unit_price) || row.unit_price < 0) {
+                errors.push('单价必须为不小于0的数字')
+            }
+            return errors
+        },
+        create_imported_orders: function() {
+            this.$refs.import_form.validate(async valid => {
+                if (!valid) {
+                    return
+                }
+                const rows = [...this.import_pending_rows]
+                if (rows.length === 0) {
+                    this.$message.warning('请先选择包含有效数据的 XLSX 文件')
+                    return
+                }
+                this.importing = true
+                let created_count = 0
+                try {
+                    for (const row of rows) {
+                        row.status = 'creating'
+                        row.error = ''
+                        try {
+                            const req = await this.make_create_request({
+                                ...this.import_form,
+                                main_vehicle_plate: row.main_vehicle_plate,
+                                behind_vehicle_plate: row.behind_vehicle_plate,
+                                driver_name: row.driver_name,
+                                driver_phone: row.driver_phone,
+                                unit_price: row.unit_price
+                            }, true)
+                            const order = await this.$send_req('/trade/trade_order_create', req, true, true)
+                            row.status = 'success'
+                            row.order_id = order.id
+                            created_count++
+                        } catch (error) {
+                            console.error(error)
+                            row.status = 'error'
+                            row.error = (error && (error.err_msg || error.message)) || '创建失败'
+                        }
+                    }
+                } finally {
+                    this.importing = false
+                }
+                if (created_count > 0) {
+                    this.$refs.order_list.refresh(1)
+                    this.refresh_groups()
+                }
+                const failed_count = rows.length - created_count
+                this.$message({
+                    type: failed_count > 0 ? 'warning' : 'success',
+                    message: `本次成功创建 ${created_count} 条，失败 ${failed_count} 条`,
+                    duration: 5000
+                })
+            })
+        },
+        make_create_request: async function(form = this.create_form, silent = false) {
+            const api_prefix = form.contract_is_buy === false ? 'supplier' : 'customer'
+            const [main_vehicle, behind_vehicle, driver] = await Promise.all([
+                this.$send_req(`/${api_prefix}/fetch_vehicle`, { plate: form.main_vehicle_plate }, silent, silent),
+                this.$send_req(`/${api_prefix}/fetch_vehicle`, { plate: form.behind_vehicle_plate }, silent, silent),
+                this.$send_req(`/${api_prefix}/fetch_driver`, {
+                    phone: form.driver_phone,
+                    name: form.driver_name
+                }, silent, silent)
             ])
             return {
-                group_id: this.create_form.group_id,
-                contract_id: this.create_form.contract_id,
+                group_id: form.group_id,
+                contract_id: form.contract_id,
                 main_vehicle_id: main_vehicle.id,
                 behind_vehicle_id: behind_vehicle.id,
                 driver_id: driver.id,
-                unit_price: this.create_form.unit_price
+                unit_price: form.unit_price
             }
         },
         create_order: function() {
@@ -895,6 +1168,27 @@ export default {
 
 .secondary-text {
     color: #909399;
+}
+
+.import-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.import-summary {
+    margin-top: 16px;
+    color: #606266;
+}
+
+.import-table {
+    margin-top: 10px;
+}
+
+.import-error {
+    color: #f56c6c;
 }
 
 .history-content {
