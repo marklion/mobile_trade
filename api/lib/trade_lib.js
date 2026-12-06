@@ -990,7 +990,7 @@ module.exports = {
         });
         return {
             orders: orders.map(this.format_trade_order),
-            total: await driver.countTrade_orders({ where: where, include: include }),
+            total: await driver.countTrade_orders({ where: where }),
         };
     },
     driver_trade_order_finish: async function (open_id, trade_order_id, count, finish_info) {
