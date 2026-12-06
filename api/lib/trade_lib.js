@@ -72,6 +72,11 @@ module.exports = {
                 err_msg: '合同不存在'
             }
         }
+        if (exist_record.balance !== 0
+            || await exist_record.countTrade_orders({ paranoid: false }) > 0
+            || await exist_record.countTrade_cash_nodes({ paranoid: false }) > 0) {
+            throw { err_msg: '合同已有订单、资金记录或余额，不能删除' };
+        }
         await exist_record.destroy();
     },
     update_contract: async function (id, trade_contract_req) {
