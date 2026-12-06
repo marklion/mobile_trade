@@ -171,6 +171,10 @@ module.exports = {
         lat: { type: Number, mean: '完成订单纬度', example: 39.9042 },
         lon: { type: Number, mean: '完成订单经度', example: 116.4074 },
     },
+    trade_order_group_info: {
+        id: { type: Number, mean: '采销组合ID', example: 1 },
+        name: { type: String, mean: '采销组合名称', example: '煤炭采销组合' },
+    },
     trade_order_detail: {
         id: { type: Number, mean: '订单ID', example: 1 },
         unit_price: { type: Number, mean: '单价', example: 100 },
@@ -178,6 +182,10 @@ module.exports = {
         load_date: { type: String, mean: '完成时间', example: '2026-01-01 12:00:00' },
         running: { type: Boolean, mean: '是否进行中', example: true },
         is_settled: { type: Boolean, mean: '是否已结算', example: false },
+        group: { type: Object, mean: '所属采销组合', explain: {
+            id: { type: Number, mean: '采销组合ID', example: 1 },
+            name: { type: String, mean: '采销组合名称', example: '煤炭采销组合' },
+        } },
         contract: {
             type: Object, mean: '合同信息', explain: {
                 id: { type: Number, mean: '合同ID', example: 1 },

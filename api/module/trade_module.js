@@ -59,6 +59,17 @@ const settlement_resp = {
     contracts: { type: Array, mean: '合同余额明细', explain: settlement_contract_resp },
 };
 
+const trade_order_group_resp = {
+    id: { type: Number, mean: '采销组合ID', example: 1 },
+    name: { type: String, mean: '采销组合名称', example: '煤炭采销组合' },
+    order_count: { type: Number, mean: '订单总数', example: 2 },
+    running_order_count: { type: Number, mean: '进行中订单数', example: 1 },
+    unsettled_order_count: { type: Number, mean: '已完成未结算订单数', example: 1 },
+    all_settled: { type: Boolean, mean: '组内有效订单是否均已结算', example: false },
+    profit: { type: Number, mean: '组合利润，销售收入减采购支出', example: 1000 },
+    createdAt: { type: String, mean: '创建时间', example: '2026-01-01 12:00:00' },
+};
+
 const balance_history_resp = {
     id: { type: Number, mean: '历史节点ID', example: 1 },
     timestamp: { type: String, mean: '操作时间', example: '2026-01-01 12:00:00' },
@@ -352,12 +363,43 @@ module.exports = {
                 return await trade_lib.balance_history(body, company);
             },
         },
-        trade_order_create: {
-            name: '创建贸易订单',
-            description: '基于合同、车辆和司机创建贸易订单',
+        trade_order_group_create: {
+            name: '新增采销组合',
+            description: '为本公司创建采销组合，贸易订单创建时必须归属一个组合',
             is_write: true,
             is_get_api: false,
             params: {
+                name: { type: String, have_to: true, mean: '采销组合名称', example: '煤炭采销组合' },
+            },
+            result: api_param_result_define.trade_order_group_info,
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.trade_order_group_create(body.name, company);
+            },
+        },
+        trade_order_group_search: {
+            name: '查询采销组合',
+            description: '查询本公司的采销组合、订单结算进度和组合利润',
+            is_write: false,
+            is_get_api: true,
+            params: {
+                name: { type: String, have_to: false, mean: '采销组合名称', example: '煤炭' },
+            },
+            result: {
+                groups: { type: Array, mean: '采销组合列表', explain: trade_order_group_resp },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.trade_order_group_search(body, company);
+            },
+        },
+        trade_order_create: {
+            name: '创建贸易订单',
+            description: '基于采销组合、合同、车辆和司机创建贸易订单',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                group_id: { type: Number, have_to: true, mean: '采销组合ID', example: 1 },
                 contract_id: { type: Number, have_to: true, mean: '合同ID', example: 1 },
                 main_vehicle_id: { type: Number, have_to: true, mean: '主车ID', example: 1 },
                 behind_vehicle_id: { type: Number, have_to: true, mean: '挂车ID', example: 2 },
@@ -425,11 +467,12 @@ module.exports = {
         },
         trade_order_search: {
             name: '查询贸易订单',
-            description: '查询本公司的贸易订单，支持车牌号和合同过滤',
+            description: '查询本公司的贸易订单，支持采销组合、车牌号和合同过滤',
             is_write: false,
             is_get_api: true,
             params: {
                 plate: { type: String, have_to: false, mean: '主车或挂车车牌号', example: '京A12345' },
+                group_id: { type: Number, have_to: false, mean: '采销组合ID', example: 1 },
                 contract_id: { type: Number, have_to: false, mean: '合同ID', example: 1 },
                 running: { type: Boolean, have_to: false, mean: '是否进行中', example: true },
             },

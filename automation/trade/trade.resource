@@ -43,6 +43,7 @@ Trade Order Reset
     Execute Sql String  delete from trade_cash_node
     Disconnect From All Databases
     Clear Table  trade_order
+    Clear Table  trade_order_group
 
 Trade Stuff Reset
     Clear Table  trade_stuff
@@ -99,9 +100,24 @@ Delete Trade Contract
     ${resp}  Req to Server  /trade/del_contract  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 
+Add Trade Order Group
+    [Arguments]  ${name}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  name=${name}
+    ${resp}  Req to Server  /trade/trade_order_group_create  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
+Search Trade Order Group
+    [Arguments]  ${token}=${trade_admin_token}  ${page}=${-1}  &{filters}
+    ${resp}  Req Get to Server  /trade/trade_order_group_search  ${token}  groups  ${page}  &{filters}
+    RETURN  ${resp}
+
 Create Trade Order
-    [Arguments]  ${contract_id}  ${main_vehicle_id}  ${behind_vehicle_id}  ${driver_id}  ${unit_price}=${100}  ${token}=${trade_admin_token}  ${exception}=${False}
-    ${req}  Create Dictionary  contract_id=${contract_id}  main_vehicle_id=${main_vehicle_id}  behind_vehicle_id=${behind_vehicle_id}  driver_id=${driver_id}  unit_price=${unit_price}
+    [Arguments]  ${contract_id}  ${main_vehicle_id}  ${behind_vehicle_id}  ${driver_id}  ${unit_price}=${100}  ${token}=${trade_admin_token}  ${exception}=${False}  ${group_id}=${None}
+    IF  ${group_id} == ${None}
+        ${group}  Add Trade Order Group  默认采销组合  ${token}
+        ${group_id}  Set Variable  ${group}[id]
+    END
+    ${req}  Create Dictionary  group_id=${group_id}  contract_id=${contract_id}  main_vehicle_id=${main_vehicle_id}  behind_vehicle_id=${behind_vehicle_id}  driver_id=${driver_id}  unit_price=${unit_price}
     ${resp}  Req to Server  /trade/trade_order_create  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 

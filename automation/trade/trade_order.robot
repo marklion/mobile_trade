@@ -69,6 +69,44 @@ Create And Search Trade Orders
     ${combined_orders}  Search Trade Order  plate=trade_order_main_a  contract_id=${second_contract}
     Length Should Be  ${combined_orders}  0
 
+Require Trade Order Group And Isolate Between Companies
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${group}  Add Trade Order Group  隔离测试采销组合
+    ${groups}  Search Trade Order Group
+    Length Should Be  ${groups}  1
+    Should Be Equal As Numbers  ${groups}[0][id]  ${group}[id]
+    ${other_groups}  Search Trade Order Group  ${trade_other_admin_token}
+    Length Should Be  ${other_groups}  0
+    ${missing_group_req}  Create Dictionary  contract_id=${first_contract}  main_vehicle_id=${trade_main_vehicle_a_id}  behind_vehicle_id=${trade_behind_vehicle_a_id}  driver_id=${trade_driver_a_id}  unit_price=${100}
+    ${missing_group_error}  Req to Server  /trade/trade_order_create  ${trade_admin_token}  ${missing_group_req}  exception=${True}
+    Should Contain  ${missing_group_error}  group_id param missed
+    ${permission_error}  Create Trade Order  ${other_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  token=${trade_other_admin_token}  group_id=${group}[id]  exception=${True}
+    Should Contain  ${permission_error}  采销组合不存在或无权限操作
+
+Calculate Trade Order Group Profit After All Orders Settled
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${group}  Add Trade Order Group  利润测试采销组合
+    ${buy_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${100}  group_id=${group}[id]
+    ${sale_stuff}  Add Trade Stuff  trade_order_group_sale
+    Add Trade Contract  ${sale_stuff}[id]  ${trade_other_company}[id]  is_buy=${False}
+    ${sale_contracts}  Search Trade Contract  stuffId=${sale_stuff}[id]
+    ${sale_order}  Create Trade Order  ${sale_contracts}[0][id]  ${trade_main_vehicle_b_id}  ${trade_behind_vehicle_b_id}  ${trade_driver_b_id}  unit_price=${200}  group_id=${group}[id]
+    Finish Trade Order  ${buy_order}[id]  ${10}
+    Finish Trade Order  ${sale_order}[id]  ${10}
+    Settle Trade Orders  ${trade_other_company}[id]  ${True}
+    ${groups}  Search Trade Order Group
+    Length Should Be  ${groups}  1
+    Should Not Be True  ${groups}[0][all_settled]
+    Should Be Equal As Numbers  ${groups}[0][profit]  0
+    Settle Trade Orders  ${trade_other_company}[id]  ${False}
+    ${groups}  Search Trade Order Group
+    Should Be True  ${groups}[0][all_settled]
+    Should Be Equal As Numbers  ${groups}[0][order_count]  2
+    Should Be Equal As Numbers  ${groups}[0][profit]  1000
+    ${orders}  Search Trade Order  group_id=${group}[id]
+    Length Should Be  ${orders}  2
+    Should Be Equal As Numbers  ${orders}[0][group][id]  ${group}[id]
+
 Cancel Trade Order
     ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
     ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
@@ -161,7 +199,7 @@ Enforce Trade Order RBAC
     ${user_token}  New User Login  19912001003  ${trade_company}[name]  trade_order_read_only_user
     ${empty}  Create Dictionary
     No Permission Req to Server  /trade/trade_order_search  ${user_token}  ${empty}
-    ${create_req}  Create Dictionary  contract_id=${first_contract}  main_vehicle_id=${trade_main_vehicle_a_id}  behind_vehicle_id=${trade_behind_vehicle_a_id}  driver_id=${trade_driver_a_id}  unit_price=${100}
+    ${create_req}  Create Dictionary  group_id=${order}[group][id]  contract_id=${first_contract}  main_vehicle_id=${trade_main_vehicle_a_id}  behind_vehicle_id=${trade_behind_vehicle_a_id}  driver_id=${trade_driver_a_id}  unit_price=${100}
     No Permission Req to Server  /trade/trade_order_create  ${user_token}  ${create_req}
     Add Module To User  ${trade_admin_token}  19912001003  trade  ${True}
     ${orders}  Search Trade Order  ${user_token}

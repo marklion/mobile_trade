@@ -191,6 +191,91 @@ module.exports = {
     round_money: function (value) {
         return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
     },
+    get_trade_order_group: async function (group_id, company, options = {}) {
+        let sq = db_opt.get_sq();
+        return await sq.models.trade_order_group.findOne({
+            where: { id: group_id, companyId: company.id },
+            ...options,
+        });
+    },
+    trade_order_group_create: async function (name, company) {
+        let trimmed_name = typeof name === 'string' ? name.trim() : '';
+        if (!trimmed_name) {
+            throw { err_msg: '请填写采销组合名称' };
+        }
+        if (trimmed_name.length > 100) {
+            throw { err_msg: '采销组合名称不能超过100个字符' };
+        }
+        return await company.createTrade_order_group({ name: trimmed_name });
+    },
+    calculate_trade_order_group: function (orders) {
+        let completed_orders = orders.filter(order => !order.running && order.load_date);
+        let all_settled = completed_orders.length > 0 && orders.every(order => {
+            return !order.running && (!order.load_date || order.is_settled);
+        });
+        let profit = 0;
+        if (all_settled) {
+            profit = this.round_money(completed_orders.reduce((sum, order) => {
+                let amount = this.round_money(order.count * order.unit_price);
+                return sum + (order.trade_contract.is_buy ? -amount : amount);
+            }, 0));
+        }
+        return {
+            order_count: orders.length,
+            running_order_count: orders.filter(order => order.running).length,
+            unsettled_order_count: completed_orders.filter(order => !order.is_settled).length,
+            all_settled: all_settled,
+            profit: profit,
+        };
+    },
+    trade_order_group_search: async function (search_object, company) {
+        let sq = db_opt.get_sq();
+        let where = { companyId: company.id };
+        if (search_object.name) {
+            where.name = { [db_opt.Op.like]: `%${search_object.name}%` };
+        }
+        let groups = await sq.models.trade_order_group.findAll({
+            where: where,
+            order: [['id', 'DESC']],
+            limit: 20,
+            offset: search_object.pageNo * 20,
+        });
+        let group_ids = groups.map(group => group.id);
+        let orders = [];
+        if (group_ids.length > 0) {
+            orders = await sq.models.trade_order.findAll({
+                where: { tradeOrderGroupId: { [db_opt.Op.in]: group_ids } },
+                include: [{ model: sq.models.trade_contract, attributes: ['is_buy'] }],
+            });
+        }
+        return {
+            groups: groups.map(group => {
+                let ret = group.toJSON();
+                ret.createdAt = moment(ret.createdAt).format('YYYY-MM-DD HH:mm:ss');
+                let group_orders = orders.filter(order => order.tradeOrderGroupId === group.id);
+                return Object.assign(ret, this.calculate_trade_order_group(group_orders));
+            }),
+            total: await sq.models.trade_order_group.count({ where: where }),
+        };
+    },
+    refresh_trade_order_group_profit: async function (group_id, options = {}) {
+        let sq = db_opt.get_sq();
+        let group = await sq.models.trade_order_group.findByPk(group_id, options);
+        if (!group) {
+            return;
+        }
+        let orders = await sq.models.trade_order.findAll({
+            where: { tradeOrderGroupId: group_id },
+            include: [{ model: sq.models.trade_contract, attributes: ['is_buy'] }],
+            transaction: options.transaction,
+            lock: options.lock,
+        });
+        let calculation = this.calculate_trade_order_group(orders);
+        if (group.profit !== calculation.profit) {
+            group.profit = calculation.profit;
+            await group.save({ transaction: options.transaction });
+        }
+    },
     trade_order_include: function (company) {
         let sq = db_opt.get_sq();
         let contract_include = [{ model: sq.models.company }];
@@ -213,6 +298,7 @@ module.exports = {
             { model: sq.models.vehicle, as: 'main_vehicle', paranoid: false },
             { model: sq.models.vehicle, as: 'behind_vehicle', paranoid: false },
             { model: sq.models.driver, paranoid: false },
+            { model: sq.models.trade_order_group },
         ];
     },
     format_trade_order: function (record) {
@@ -223,6 +309,8 @@ module.exports = {
         delete order.contract.trade_stuff;
         delete order.contract.is_enabled;
         delete order.trade_contract;
+        order.group = order.trade_order_group || null;
+        delete order.trade_order_group;
         return order;
     },
     get_trade_order: async function (trade_order_id, company) {
@@ -367,6 +455,13 @@ module.exports = {
                 }
                 total_amount = this.round_money(total_amount + contract_amount);
             }
+            let group_ids = new Set(orders.map(order => order.tradeOrderGroupId).filter(id => id));
+            for (let group_id of group_ids) {
+                await this.refresh_trade_order_group_profit(group_id, {
+                    transaction: t,
+                    lock: t.LOCK.UPDATE,
+                });
+            }
             return {
                 result: true,
                 order_count: orders.length,
@@ -441,6 +536,7 @@ module.exports = {
             throw { err_msg: '单价不能小于0' };
         }
         let contract = await this.get_trade_contract(trade_order_req.contract_id, company);
+        let group = await this.get_trade_order_group(trade_order_req.group_id, company);
         let mv = await sq.models.vehicle.findByPk(trade_order_req.main_vehicle_id);
         let bv = await sq.models.vehicle.findByPk(trade_order_req.behind_vehicle_id);
         let driver = await sq.models.driver.findByPk(trade_order_req.driver_id);
@@ -450,11 +546,15 @@ module.exports = {
         if (!contract.is_enabled) {
             throw { err_msg: '合同未启用' };
         }
+        if (!group) {
+            throw { err_msg: '采销组合不存在或无权限操作' };
+        }
         if (!mv || !bv || !driver) {
             throw { err_msg: '车辆或司机不存在' };
         }
         let ret = await sq.models.trade_order.create({
             tradeContractId: trade_order_req.contract_id,
+            tradeOrderGroupId: trade_order_req.group_id,
             mainVehicleId: trade_order_req.main_vehicle_id,
             behindVehicleId: trade_order_req.behind_vehicle_id,
             driverId: trade_order_req.driver_id,
@@ -466,6 +566,10 @@ module.exports = {
             timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
             operator: operator || '系统'
         });
+        if (group.profit !== 0) {
+            group.profit = 0;
+            await group.save();
+        }
         return this.format_trade_order(await this.get_trade_order(ret.id));
     },
     trade_order_cancel: async function (trade_order_id, operator, company) {
@@ -484,6 +588,9 @@ module.exports = {
             timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
             operator: operator || '系统'
         });
+        if (order.tradeOrderGroupId) {
+            await this.refresh_trade_order_group_profit(order.tradeOrderGroupId);
+        }
         return order;
     },
     trade_order_finish: async function (trade_order_id, count, operator, company, finish_info) {
@@ -533,6 +640,9 @@ module.exports = {
         let where = {};
         if (search_object.contract_id !== undefined) {
             where.tradeContractId = search_object.contract_id;
+        }
+        if (search_object.group_id !== undefined) {
+            where.tradeOrderGroupId = search_object.group_id;
         }
         if (search_object.running !== undefined) {
             where.running = search_object.running;

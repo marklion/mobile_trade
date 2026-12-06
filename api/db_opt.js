@@ -644,8 +644,9 @@ let db_opt = {
             running: { type: DataTypes.BOOLEAN },
             is_settled: { type: DataTypes.BOOLEAN, defaultValue: false }
         },
-        trade_group:{
+        trade_order_group:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+            name: { type: DataTypes.STRING, allowNull: false },
             tolerance: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0 , get:getDecimalValue('tolerance') },
             deviation: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('deviation') },
             profit: { type: DataTypes.DECIMAL(12, 2), defaultValue: 0, get:getDecimalValue('profit') },
@@ -952,12 +953,14 @@ let db_opt = {
         _sq.models.vehicle.hasMany(_sq.models.trade_order,{foreignKey:'behindVehicleId'});
         _sq.models.trade_order.belongsTo(_sq.models.driver);
         _sq.models.driver.hasMany(_sq.models.trade_order);
-        _sq.models.trade_order.belongsTo(_sq.models.trade_group);
-        _sq.models.trade_group.hasMany(_sq.models.trade_order);
+        _sq.models.trade_order_group.belongsTo(_sq.models.company);
+        _sq.models.company.hasMany(_sq.models.trade_order_group);
+        _sq.models.trade_order.belongsTo(_sq.models.trade_order_group);
+        _sq.models.trade_order_group.hasMany(_sq.models.trade_order);
         _sq.models.trade_history_node.belongsTo(_sq.models.trade_order);
         _sq.models.trade_order.hasMany(_sq.models.trade_history_node);
-        _sq.models.trade_history_node.belongsTo(_sq.models.trade_group);
-        _sq.models.trade_group.hasMany(_sq.models.trade_history_node);
+        _sq.models.trade_history_node.belongsTo(_sq.models.trade_order_group);
+        _sq.models.trade_order_group.hasMany(_sq.models.trade_history_node);
         _sq.models.trade_cash_node.belongsTo(_sq.models.trade_order);
         _sq.models.trade_order.hasMany(_sq.models.trade_cash_node);
         _sq.models.trade_cash_node.belongsTo(_sq.models.trade_contract);

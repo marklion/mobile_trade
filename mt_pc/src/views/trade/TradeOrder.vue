@@ -1,84 +1,137 @@
 <template>
   <el-container class="trade-page">
-    <el-header class="trade-toolbar">
-      <el-button type="success" icon="el-icon-plus" @click="open_create">创建订单</el-button>
-      <el-input v-model.trim="filters.plate" placeholder="主车或挂车车牌" clearable style="width: 190px;" @keyup.enter.native="search_orders" />
-      <trade-contract-select v-model="filters.contract_id" placeholder="全部合同" style="width: 300px;" />
-      <el-select v-model="filters.running" placeholder="全部状态" clearable style="width: 130px;">
-        <el-option label="进行中" value="true" />
-        <el-option label="已结束" value="false" />
-      </el-select>
-      <el-button type="primary" icon="el-icon-search" @click="search_orders">查询</el-button>
-      <el-button @click="reset_filters">重置</el-button>
-    </el-header>
-    <el-main>
-      <page-content ref="order_list" body_key="orders" req_url="/trade/trade_order_search" :req_body="query_body" :enable="true">
-        <template #default="slotProps">
-          <el-table :data="slotProps.content" stripe style="width: 100%;">
-            <el-table-column type="expand">
-              <template #default="scope">
-                <el-descriptions :column="3" border size="small" class="order-detail">
-                  <el-descriptions-item label="合同ID">{{ scope.row.contract.id }}</el-descriptions-item>
-                  <el-descriptions-item label="合同开始日期">{{ scope.row.contract.begin_date }}</el-descriptions-item>
-                  <el-descriptions-item label="合同结束日期">{{ scope.row.contract.end_date }}</el-descriptions-item>
-                  <el-descriptions-item label="主车">{{ scope.row.main_vehicle.plate }}</el-descriptions-item>
-                  <el-descriptions-item label="挂车">{{ scope.row.behind_vehicle.plate }}</el-descriptions-item>
-                  <el-descriptions-item label="司机电话">{{ scope.row.driver.phone }}</el-descriptions-item>
-                </el-descriptions>
-              </template>
-            </el-table-column>
-            <el-table-column prop="id" label="订单ID" width="90" align="center" />
-            <el-table-column prop="contract.stuff.name" label="物料" min-width="120" show-overflow-tooltip />
-            <el-table-column prop="contract.company.name" label="交易公司" min-width="160" show-overflow-tooltip />
-            <el-table-column label="类型" width="80" align="center">
-              <template #default="scope">
-                <el-tag :type="scope.row.contract.is_buy ? 'warning' : 'success'">
-                  {{ scope.row.contract.is_buy ? '采购' : '销售' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="主车 / 挂车" min-width="190">
-              <template #default="scope">
-                <div>{{ scope.row.main_vehicle.plate }}</div>
-                <div class="secondary-text">{{ scope.row.behind_vehicle.plate }}</div>
-              </template>
-            </el-table-column>
-            <el-table-column prop="driver.name" label="司机" width="110" show-overflow-tooltip />
-            <el-table-column label="单价" width="110" align="right">
-              <template #default="scope">￥{{ format_number(scope.row.unit_price) }}</template>
-            </el-table-column>
-            <el-table-column label="装载量" width="110" align="right">
-              <template #default="scope">{{ format_number(scope.row.count) }}</template>
-            </el-table-column>
-            <el-table-column label="金额" width="120" align="right">
-              <template #default="scope">￥{{ order_amount(scope.row) }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="100" align="center">
-              <template #default="scope">
-                <el-tag :type="status_type(scope.row)">{{ status_text(scope.row) }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="结算状态" width="100" align="center">
-              <template #default="scope">
-                <el-tag :type="scope.row.is_settled ? 'success' : 'info'">{{ scope.row.is_settled ? '已结算' : '未结算' }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="完成时间" width="165" align="center">
-              <template #default="scope">{{ scope.row.load_date || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="250" fixed="right" align="center">
-              <template #default="scope">
-                <el-button v-if="scope.row.running" type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
-                <el-button v-if="scope.row.running" type="danger" size="mini" @click="cancel_order(scope.row)">取消</el-button>
-                <el-button type="text" size="mini" @click="open_history(scope.row)">历史</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </template>
-      </page-content>
+    <el-main class="trade-main">
+      <section class="trade-section">
+        <div class="section-header">
+          <h3>采销组合列表</h3>
+          <el-button type="primary" icon="el-icon-plus" @click="open_create_group">新增采销组合</el-button>
+        </div>
+        <page-content ref="group_list" body_key="groups" req_url="/trade/trade_order_group_search" :enable="true">
+          <template #default="slotProps">
+            <el-table :data="slotProps.content" stripe style="width: 100%;">
+              <el-table-column prop="id" label="组合ID" width="90" align="center" />
+              <el-table-column prop="name" label="组合名称" min-width="180" show-overflow-tooltip />
+              <el-table-column prop="order_count" label="订单数" width="90" align="center" />
+              <el-table-column prop="running_order_count" label="进行中" width="90" align="center" />
+              <el-table-column prop="unsettled_order_count" label="待结算" width="90" align="center" />
+              <el-table-column label="状态" width="110" align="center">
+                <template #default="scope">
+                  <el-tag :type="group_status_type(scope.row)">{{ group_status_text(scope.row) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="利润" width="150" align="right">
+                <template #default="scope">
+                  <span v-if="scope.row.all_settled" :class="scope.row.profit >= 0 ? 'profit-positive' : 'profit-negative'">￥{{ format_number(scope.row.profit) }}</span>
+                  <span v-else>-</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="createdAt" label="创建时间" width="165" align="center" />
+            </el-table>
+          </template>
+        </page-content>
+      </section>
+
+      <section class="trade-section">
+        <div class="section-header">
+          <h3>贸易订单列表</h3>
+          <el-button type="success" icon="el-icon-plus" @click="open_create">创建订单</el-button>
+        </div>
+        <div class="trade-toolbar">
+          <trade-order-group-select v-model="filters.group_id" placeholder="全部采销组合" style="width: 220px;" />
+          <el-input v-model.trim="filters.plate" placeholder="主车或挂车车牌" clearable style="width: 190px;" @keyup.enter.native="search_orders" />
+          <trade-contract-select v-model="filters.contract_id" placeholder="全部合同" style="width: 300px;" />
+          <el-select v-model="filters.running" placeholder="全部状态" clearable style="width: 130px;">
+            <el-option label="进行中" value="true" />
+            <el-option label="已结束" value="false" />
+          </el-select>
+          <el-button type="primary" icon="el-icon-search" @click="search_orders">查询</el-button>
+          <el-button @click="reset_filters">重置</el-button>
+        </div>
+        <page-content ref="order_list" body_key="orders" req_url="/trade/trade_order_search" :req_body="query_body" :enable="true">
+          <template #default="slotProps">
+            <el-table :data="slotProps.content" stripe style="width: 100%;">
+              <el-table-column type="expand">
+                <template #default="scope">
+                  <el-descriptions :column="3" border size="small" class="order-detail">
+                    <el-descriptions-item label="合同ID">{{ scope.row.contract.id }}</el-descriptions-item>
+                    <el-descriptions-item label="合同开始日期">{{ scope.row.contract.begin_date }}</el-descriptions-item>
+                    <el-descriptions-item label="合同结束日期">{{ scope.row.contract.end_date }}</el-descriptions-item>
+                    <el-descriptions-item label="主车">{{ scope.row.main_vehicle.plate }}</el-descriptions-item>
+                    <el-descriptions-item label="挂车">{{ scope.row.behind_vehicle.plate }}</el-descriptions-item>
+                    <el-descriptions-item label="司机电话">{{ scope.row.driver.phone }}</el-descriptions-item>
+                  </el-descriptions>
+                </template>
+              </el-table-column>
+              <el-table-column prop="id" label="订单ID" width="90" align="center" />
+              <el-table-column label="采销组合" min-width="150" show-overflow-tooltip>
+                <template #default="scope">{{ scope.row.group ? `#${scope.row.group.id} ${scope.row.group.name}` : '-' }}</template>
+              </el-table-column>
+              <el-table-column prop="contract.stuff.name" label="物料" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="contract.company.name" label="交易公司" min-width="160" show-overflow-tooltip />
+              <el-table-column label="类型" width="80" align="center">
+                <template #default="scope">
+                  <el-tag :type="scope.row.contract.is_buy ? 'warning' : 'success'">
+                    {{ scope.row.contract.is_buy ? '采购' : '销售' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="主车 / 挂车" min-width="190">
+                <template #default="scope">
+                  <div>{{ scope.row.main_vehicle.plate }}</div>
+                  <div class="secondary-text">{{ scope.row.behind_vehicle.plate }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column prop="driver.name" label="司机" width="110" show-overflow-tooltip />
+              <el-table-column label="单价" width="110" align="right">
+                <template #default="scope">￥{{ format_number(scope.row.unit_price) }}</template>
+              </el-table-column>
+              <el-table-column label="装载量" width="110" align="right">
+                <template #default="scope">{{ format_number(scope.row.count) }}</template>
+              </el-table-column>
+              <el-table-column label="金额" width="120" align="right">
+                <template #default="scope">￥{{ order_amount(scope.row) }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="100" align="center">
+                <template #default="scope">
+                  <el-tag :type="status_type(scope.row)">{{ status_text(scope.row) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="结算状态" width="100" align="center">
+                <template #default="scope">
+                  <el-tag :type="scope.row.is_settled ? 'success' : 'info'">{{ scope.row.is_settled ? '已结算' : '未结算' }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="完成时间" width="165" align="center">
+                <template #default="scope">{{ scope.row.load_date || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="250" fixed="right" align="center">
+                <template #default="scope">
+                  <el-button v-if="scope.row.running" type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
+                  <el-button v-if="scope.row.running" type="danger" size="mini" @click="cancel_order(scope.row)">取消</el-button>
+                  <el-button type="text" size="mini" @click="open_history(scope.row)">历史</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
+        </page-content>
+      </section>
     </el-main>
+    <el-dialog title="新增采销组合" :visible.sync="show_create_group_dialog" width="480px" :close-on-click-modal="false">
+      <el-form ref="group_form" :model="group_form" :rules="group_rules" label-width="100px">
+        <el-form-item label="组合名称" prop="name">
+          <el-input v-model.trim="group_form.name" maxlength="100" show-word-limit placeholder="请输入采销组合名称" @keyup.enter.native="create_group" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="show_create_group_dialog = false">取消</el-button>
+        <el-button type="primary" :loading="creating_group" @click="create_group">确定</el-button>
+      </template>
+    </el-dialog>
     <el-dialog title="创建贸易订单" :visible.sync="show_create_dialog" width="560px" :close-on-click-modal="false">
       <el-form :key="create_form_version" ref="create_form" :model="create_form" :rules="create_rules" label-width="100px">
+        <el-form-item label="采销组合" prop="group_id">
+          <trade-order-group-select v-model="create_form.group_id" />
+        </el-form-item>
         <el-form-item label="贸易合同" prop="contract_id">
           <trade-contract-select v-model="create_form.contract_id" only-enabled placeholder="请选择已启用合同" @select="contract_selected" />
         </el-form-item>
@@ -165,8 +218,11 @@
 <script>
 import PageContent from '@/components/PageContent.vue'
 import TradeContractSelect from '@/components/TradeContractSelect.vue'
+import TradeOrderGroupSelect from '@/components/TradeOrderGroupSelect.vue'
+import moment from 'moment'
 
 const empty_create_form = () => ({
+    group_id: '',
     contract_id: '',
     contract_is_buy: null,
     main_vehicle_plate: '',
@@ -180,7 +236,8 @@ export default {
     name: 'TradeOrder',
     components: {
         'page-content': PageContent,
-        'trade-contract-select': TradeContractSelect
+        'trade-contract-select': TradeContractSelect,
+        'trade-order-group-select': TradeOrderGroupSelect
     },
     data: function() {
         const validate_count = (rule, value, callback) => {
@@ -192,9 +249,18 @@ export default {
         }
         return {
             filters: {
+                group_id: '',
                 plate: '',
                 contract_id: '',
                 running: ''
+            },
+            show_create_group_dialog: false,
+            creating_group: false,
+            group_form: {
+                name: ''
+            },
+            group_rules: {
+                name: [{ required: true, message: '请输入采销组合名称', trigger: 'blur' }]
             },
             show_create_dialog: false,
             show_finish_dialog: false,
@@ -208,6 +274,7 @@ export default {
             create_form: empty_create_form(),
             selected_vehicle: null,
             create_rules: {
+                group_id: [{ required: true, type: 'number', min: 1, message: '请选择采销组合', trigger: 'change' }],
                 contract_id: [{ required: true, type: 'number', min: 1, message: '请选择贸易合同', trigger: 'change' }],
                 main_vehicle_plate: [
                     { required: true, message: '请输入主车牌', trigger: 'blur' },
@@ -248,6 +315,9 @@ export default {
     computed: {
         query_body: function() {
             const body = {}
+            if (this.filters.group_id) {
+                body.group_id = this.filters.group_id
+            }
             if (this.filters.plate) {
                 body.plate = this.filters.plate
             }
@@ -278,6 +348,21 @@ export default {
         },
         order_amount: function(order) {
             return (Number(order.unit_price || 0) * Number(order.count || 0)).toFixed(2)
+        },
+        group_status_text: function(group) {
+            if (group.order_count === 0) {
+                return '暂无订单'
+            }
+            if (group.all_settled) {
+                return '已全部结算'
+            }
+            return group.running_order_count > 0 ? '进行中' : '待结算'
+        },
+        group_status_type: function(group) {
+            if (group.all_settled) {
+                return 'success'
+            }
+            return group.order_count === 0 ? 'info' : 'warning'
         },
         status_text: function(order) {
             if (order.running) {
@@ -334,9 +419,16 @@ export default {
                 callback(new Error(rule.message))
             }
         },
+        refresh_groups: function(pageNo) {
+            const list = this.$refs.group_list
+            if (list) {
+                list.refresh(pageNo || list.cur_page)
+            }
+        },
         refresh_current: function() {
             const list = this.$refs.order_list
             list.refresh(list.cur_page)
+            this.refresh_groups()
         },
         search_orders: function() {
             this.$nextTick(() => {
@@ -345,11 +437,41 @@ export default {
         },
         reset_filters: function() {
             this.filters = {
+                group_id: '',
                 plate: '',
                 contract_id: '',
                 running: ''
             }
             this.search_orders()
+        },
+        open_create_group: function() {
+            this.group_form = { name: moment().format('YYYY-MM-DD') }
+            this.show_create_group_dialog = true
+            this.$nextTick(() => {
+                if (this.$refs.group_form) {
+                    this.$refs.group_form.clearValidate()
+                }
+            })
+        },
+        create_group: function() {
+            this.$refs.group_form.validate(async valid => {
+                if (!valid) {
+                    return
+                }
+                this.creating_group = true
+                try {
+                    await this.$send_req('/trade/trade_order_group_create', {
+                        name: this.group_form.name
+                    })
+                    this.$message.success('采销组合创建成功')
+                    this.show_create_group_dialog = false
+                    this.refresh_groups(1)
+                } catch (error) {
+                    console.error(error)
+                } finally {
+                    this.creating_group = false
+                }
+            })
         },
         open_create: function() {
             this.create_form = empty_create_form()
@@ -373,6 +495,7 @@ export default {
                         })
                     ])
                     await this.$send_req('/trade/trade_order_create', {
+                        group_id: this.create_form.group_id,
                         contract_id: this.create_form.contract_id,
                         main_vehicle_id: main_vehicle.id,
                         behind_vehicle_id: behind_vehicle.id,
@@ -382,6 +505,7 @@ export default {
                     this.$message.success('贸易订单创建成功')
                     this.show_create_dialog = false
                     this.$refs.order_list.refresh(1)
+                    this.refresh_groups()
                 } catch (error) {
                     console.error(error)
                 } finally {
@@ -479,13 +603,49 @@ export default {
     min-height: calc(100vh - 84px);
 }
 
+.trade-main {
+    padding: 20px;
+}
+
+.trade-section {
+    padding: 16px;
+    border: 1px solid #ebeef5;
+    border-radius: 4px;
+    background: #fff;
+}
+
+.trade-section + .trade-section {
+    margin-top: 20px;
+}
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.section-header h3 {
+    margin: 0;
+    color: #303133;
+}
+
 .trade-toolbar {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
-    height: auto !important;
-    padding: 20px 20px 0;
+    margin-bottom: 16px;
+}
+
+.profit-positive {
+    color: #67c23a;
+    font-weight: 600;
+}
+
+.profit-negative {
+    color: #f56c6c;
+    font-weight: 600;
 }
 
 .order-detail {
