@@ -134,6 +134,37 @@ export const asyncRoutes = [
     ]
   },
   {
+    path: '/trade',
+    component: Layout,
+    redirect: 'noRedirect',
+    name: 'Trade',
+    meta: {
+      title: '贸易管理',
+      icon: 'el-icon-s-shop',
+      roles: ['trade']
+    },
+    children: [
+      {
+        path: 'stuff',
+        component: () => import('@/views/trade/TradeStuff'),
+        name: 'TradeStuff',
+        meta: { title: '贸易物料', roles: ['trade'] }
+      },
+      {
+        path: 'contract',
+        component: () => import('@/views/trade/TradeContract'),
+        name: 'TradeContract',
+        meta: { title: '贸易合同', roles: ['trade'] }
+      },
+      {
+        path: 'order',
+        component: () => import('@/views/trade/TradeOrder'),
+        name: 'TradeOrder',
+        meta: { title: '贸易订单', roles: ['trade'] }
+      }
+    ]
+  },
+  {
     path: '/stuff',
     component: Layout,
     name: 'Stuff',
