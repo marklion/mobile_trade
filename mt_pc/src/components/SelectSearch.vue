@@ -87,6 +87,16 @@ export default {
                 this.$refs.filter.cancel_search(this.$refs.filter.cur_page);
             });
         },
+        reload: function (input) {
+            this.search_input = input;
+            if (input) {
+                this.$refs.filter.req_body.search_key = input;
+                this.$refs.filter.do_search();
+            } else {
+                delete this.$refs.filter.req_body.search_key;
+                this.$refs.filter.cancel_search();
+            }
+        },
         search_item: function (input) {
             this.search_input = input;
             if (!this.is_waiting) {

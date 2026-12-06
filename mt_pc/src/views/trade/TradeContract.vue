@@ -50,7 +50,10 @@
           <select-search v-model="contract_form.stuff_id" :permission_array="['trade']" filterable get_url="/trade/get_stuff" body_key="stuff" item_label="name" item_value="id" />
         </el-form-item>
         <el-form-item label="交易公司" prop="company_id">
-          <select-search v-model="contract_form.company_id" :permission_array="['trade']" filterable get_url="/global/company_get_all" body_key="all_company" item_label="name" item_value="id" />
+          <div class="company-create-row">
+            <select-search ref="company_select" v-model="contract_form.company_id" :permission_array="['trade']" class="company-select" filterable get_url="/global/company_get_all" body_key="all_company" item_label="name" item_value="id" />
+            <el-button type="primary" plain icon="el-icon-plus" :loading="company_creating" @click="create_company">新增公司</el-button>
+          </div>
         </el-form-item>
         <el-form-item label="合同类型" prop="is_buy">
           <el-radio-group v-model="contract_form.is_buy">
@@ -101,6 +104,7 @@ export default {
             },
             show_dialog: false,
             submitting: false,
+            company_creating: false,
             form_version: 0,
             contract_form: empty_form(),
             rules: {
@@ -160,6 +164,25 @@ export default {
             }
             this.form_version += 1
             this.show_dialog = true
+        },
+        create_company: async function() {
+            const company_select = this.$refs.company_select
+            const name = company_select.search_input.trim()
+            if (!name) {
+                this.$message.warning('请先在公司下拉框中输入公司名称')
+                return
+            }
+            this.company_creating = true
+            try {
+                const company = await this.$send_req('/trade/add_company', { name })
+                this.contract_form.company_id = company.id
+                company_select.reload(company.name)
+                this.$message.success('公司添加成功并已选中')
+            } catch (error) {
+                console.error(error)
+            } finally {
+                this.company_creating = false
+            }
         },
         submit_form: function() {
             this.$refs.contract_form.validate(async valid => {
@@ -229,5 +252,19 @@ export default {
 
 .filter-select {
     width: 210px;
+}
+
+.company-create-row {
+    display: flex;
+    gap: 10px;
+}
+
+.company-select {
+    flex: 1;
+    min-width: 0;
+}
+
+.company-create-row .el-button {
+    flex-shrink: 0;
 }
 </style>

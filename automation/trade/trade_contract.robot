@@ -25,6 +25,21 @@ Add And Search Trade Contract
     ${other_contracts}  Search Trade Contract  ${trade_other_admin_token}
     Length Should Be  ${other_contracts}  0
 
+Add Company For Trade Contract
+    [Teardown]  Trade Contract Reset
+    ${stuff}  Add Trade Stuff  trade_contract_new_company_stuff
+    ${company}  Add Trade Company  trade_contract_new_company
+    Should Be True  ${company}[id] > 0
+    Should Be Equal As Strings  ${company}[name]  trade_contract_new_company
+    ${same_company}  Add Trade Company  trade_contract_new_company
+    Should Be Equal As Numbers  ${same_company}[id]  ${company}[id]
+    Add Trade Contract  ${stuff}[id]  ${company}[id]
+    ${contracts}  Search Trade Contract
+    Length Should Be  ${contracts}  1
+    Should Be Equal As Numbers  ${contracts}[0][company][id]  ${company}[id]
+    ${error}  Add Trade Company  ${EMPTY}  exception=${True}
+    Should Contain  ${error}  公司名称不能为空
+
 Reject Duplicate Contract For Same Stuff And Company
     [Teardown]  Trade Contract Reset
     ${stuff}  Add Trade Stuff  trade_duplicate_contract
@@ -169,10 +184,13 @@ Enforce Trade Contract RBAC
     No Permission Req to Server  /trade/search_contract  ${user_token}  ${empty}
     ${add_req}  Create Dictionary  stuff_id=${stuff}[id]  company_id=${trade_company}[id]  is_buy=${True}  begin_date=2026-01-01  end_date=2026-12-31  is_enable=${True}
     No Permission Req to Server  /trade/add_contract  ${user_token}  ${add_req}
+    ${company_req}  Create Dictionary  name=trade_contract_no_permission_company
+    No Permission Req to Server  /trade/add_company  ${user_token}  ${company_req}
     Add Module To User  ${trade_admin_token}  19912000003  trade  ${True}
     ${contracts}  Search Trade Contract  ${user_token}
     Length Should Be  ${contracts}  0
     No Permission Req to Server  /trade/add_contract  ${user_token}  ${add_req}
+    No Permission Req to Server  /trade/add_company  ${user_token}  ${company_req}
     ${update_req}  Create Dictionary  id=${1}  stuff_id=${stuff}[id]  company_id=${trade_company}[id]  is_buy=${True}  begin_date=2026-01-01  end_date=2026-12-31  is_enable=${True}
     No Permission Req to Server  /trade/update_contract  ${user_token}  ${update_req}
     ${delete_req}  Create Dictionary  id=${1}

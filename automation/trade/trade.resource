@@ -77,6 +77,12 @@ Delete Trade Stuff
     ${resp}  Req to Server  /trade/delete_stuff  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
 
+Add Trade Company
+    [Arguments]  ${name}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  name=${name}
+    ${resp}  Req to Server  /trade/add_company  ${token}  ${req}  exception=${exception}
+    RETURN  ${resp}
+
 Add Trade Contract
     [Arguments]  ${stuff_id}  ${company_id}  ${is_buy}=${True}  ${begin_date}=2026-01-01  ${end_date}=2026-12-31  ${is_enable}=${True}  ${token}=${trade_admin_token}  ${exception}=${False}
     ${req}  Create Dictionary  stuff_id=${stuff_id}  company_id=${company_id}  is_buy=${is_buy}  begin_date=${begin_date}  end_date=${end_date}  is_enable=${is_enable}

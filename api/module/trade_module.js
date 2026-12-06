@@ -182,6 +182,26 @@ module.exports = {
                 return await trade_lib.search_contract(body, all_stuffs);
             }
         },
+        add_company: {
+            name: '添加交易公司',
+            description: '按名称添加交易公司，同名公司已存在时直接返回该公司',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                name: { type: String, have_to: true, mean: '公司名称', example: '公司A' },
+            },
+            result: {
+                id: { type: Number, mean: '公司ID', example: 1 },
+                name: { type: String, mean: '公司名称', example: '公司A' },
+            },
+            func: async function (body) {
+                const name = body.name.trim();
+                if (!name) {
+                    throw { err_msg: '公司名称不能为空' };
+                }
+                return await rbac_lib.add_company(name);
+            },
+        },
         add_contract: {
             name: '添加合同',
             description: '添加合同接口',
