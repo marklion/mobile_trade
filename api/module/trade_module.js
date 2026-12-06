@@ -409,6 +409,76 @@ module.exports = {
                 return await trade_lib.trade_order_group_search(body, company);
             },
         },
+        trade_order_link_contracts: {
+            name: '查询可关联采购合同',
+            description: '查询买方为本公司、卖方为贸易合同交易公司的真实合同及合同物料',
+            is_write: false,
+            is_get_api: false,
+            params: {
+                trade_contract_id: { type: Number, have_to: true, mean: '贸易合同ID', example: 1 },
+            },
+            result: {
+                contracts: {
+                    type: Array,
+                    mean: '可关联采购合同',
+                    explain: {
+                        id: { type: Number, mean: '采购合同ID', example: 1 },
+                        number: { type: String, mean: '合同号', example: 'HT-001' },
+                        begin_time: { type: String, mean: '开始时间', example: '2026-01-01' },
+                        end_time: { type: String, mean: '结束时间', example: '2026-12-31' },
+                        stuff: {
+                            type: Array,
+                            mean: '合同物料',
+                            explain: {
+                                id: { type: Number, mean: '物料ID', example: 1 },
+                                name: { type: String, mean: '物料名称', example: '煤炭' },
+                            },
+                        },
+                    },
+                },
+            },
+            func: async function (body, token) {
+                const company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.trade_order_link_contracts(body.trade_contract_id, company);
+            },
+        },
+        trade_order_link: {
+            name: '关联采购计划',
+            description: '为本公司进行中的贸易订单创建并关联工厂采购计划',
+            is_write: true,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '贸易订单ID', example: 1 },
+                link_contract_id: { type: Number, have_to: true, mean: '采购合同ID', example: 1 },
+                link_stuff_id: { type: Number, have_to: true, mean: '采购物料ID', example: 1 },
+                link_plan_time: { type: String, have_to: true, mean: '计划日期', example: '2026-01-01' },
+                use_for: { type: String, have_to: true, mean: '用途', example: '气化' },
+                drop_address: { type: String, have_to: true, mean: '卸货地址', example: '浙江省-杭州市-西湖区' },
+                comment: { type: String, have_to: false, mean: '备注', example: '备注' },
+            },
+            result: api_param_result_define.trade_order_detail,
+            func: async function (body, token) {
+                const company = await rbac_lib.get_company_by_token(token);
+                const user = await rbac_lib.get_user_by_token(token);
+                return await trade_lib.trade_order_link(body.id, body, user.name, company, user);
+            },
+        },
+        trade_order_plan: {
+            name: '查看贸易订单关联计划',
+            description: '查看本公司贸易订单关联的采购计划详情',
+            is_write: false,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '贸易订单ID', example: 1 },
+            },
+            result: {
+                plan: { type: Object, mean: '采购计划详情', explain: api_param_result_define.plan_detail_define },
+            },
+            func: async function (body, token) {
+                const company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.trade_order_plan(body.id, company);
+            },
+        },
         trade_order_create: {
             name: '创建贸易订单',
             description: '基于采销组合、合同、车辆和司机创建贸易订单',

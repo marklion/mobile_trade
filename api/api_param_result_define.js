@@ -182,6 +182,8 @@ module.exports = {
         load_date: { type: String, mean: '完成时间', example: '2026-01-01 12:00:00' },
         running: { type: Boolean, mean: '是否进行中', example: true },
         is_settled: { type: Boolean, mean: '是否已结算', example: false },
+        plan_id: { type: Number, mean: '关联采购计划ID', example: 1 },
+        can_link: { type: Boolean, mean: '是否可关联采购计划', example: true },
         group: { type: Object, mean: '所属采销组合', explain: {
             id: { type: Number, mean: '采销组合ID', example: 1 },
             name: { type: String, mean: '采销组合名称', example: '煤炭采销组合' },

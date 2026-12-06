@@ -328,6 +328,7 @@ module.exports = {
         delete order.trade_contract;
         order.group = order.trade_order_group || null;
         delete order.trade_order_group;
+        order.plan_id = order.planId || null;
         return order;
     },
     get_trade_order: async function (trade_order_id, company, options = {}) {
@@ -552,16 +553,71 @@ module.exports = {
         });
         return { histories: histories, total: resp.count };
     },
+    trade_order_link_contracts: async function (trade_contract_id, company) {
+        const trade_contract = await this.get_trade_contract(trade_contract_id, company);
+        if (!trade_contract) {
+            throw { err_msg: '贸易合同不存在或无权限操作' };
+        }
+        const sq = db_opt.get_sq();
+        const contracts = await sq.models.contract.findAll({
+            where: {
+                buyCompanyId: company.id,
+                saleCompanyId: trade_contract.companyId,
+            },
+            include: [{ model: sq.models.stuff }],
+            order: [['id', 'DESC']],
+        });
+        return { contracts };
+    },
+    create_linked_plan: async function (order, link_req, company, user, transaction) {
+        const sq = db_opt.get_sq();
+        const contract = await sq.models.contract.findOne({
+            where: {
+                id: link_req.link_contract_id,
+                buyCompanyId: company.id,
+                saleCompanyId: order.trade_contract.companyId,
+            },
+            include: [{ model: sq.models.stuff }],
+            transaction,
+        });
+        if (!contract) {
+            throw { err_msg: '采购合同不存在或不属于当前交易双方' };
+        }
+        const stuff = contract.stuff.find(item => item.id === link_req.link_stuff_id);
+        if (!stuff) {
+            throw { err_msg: '所选物料不在采购合同中' };
+        }
+        if (!await contract.hasRbac_user(user, { transaction })) {
+            await contract.addRbac_user(user, { transaction });
+        }
+        if (!link_req.link_plan_time) {
+            throw { err_msg: '请选择计划日期' };
+        }
+        const plan_lib = require('./plan_lib');
+        const plan = await plan_lib.create_buy_plan({
+            plan_time: link_req.link_plan_time,
+            comment: link_req.comment,
+            use_for: link_req.use_for,
+            drop_address: link_req.drop_address,
+            stuff_id: stuff.id,
+            main_vehicle_id: order.mainVehicleId,
+            behind_vehicle_id: order.behindVehicleId,
+            driver_id: order.driverId,
+        }, company, user, { transaction });
+        order.planId = plan.id;
+        await order.save({ transaction });
+        return plan;
+    },
     trade_order_create: async function (trade_order_req, operator, company) {
-        let sq = db_opt.get_sq();
+        const sq = db_opt.get_sq();
         if (trade_order_req.unit_price < 0) {
             throw { err_msg: '单价不能小于0' };
         }
-        let contract = await this.get_trade_contract(trade_order_req.contract_id, company);
-        let group = await this.get_trade_order_group(trade_order_req.group_id, company);
-        let mv = await sq.models.vehicle.findByPk(trade_order_req.main_vehicle_id);
-        let bv = await sq.models.vehicle.findByPk(trade_order_req.behind_vehicle_id);
-        let driver = await sq.models.driver.findByPk(trade_order_req.driver_id);
+        const contract = await this.get_trade_contract(trade_order_req.contract_id, company);
+        const group = await this.get_trade_order_group(trade_order_req.group_id, company);
+        const mv = await sq.models.vehicle.findByPk(trade_order_req.main_vehicle_id);
+        const bv = await sq.models.vehicle.findByPk(trade_order_req.behind_vehicle_id);
+        const driver = await sq.models.driver.findByPk(trade_order_req.driver_id);
         if (!contract) {
             throw { err_msg: '合同不存在或无权限操作' };
         }
@@ -574,7 +630,7 @@ module.exports = {
         if (!mv || !bv || !driver) {
             throw { err_msg: '车辆或司机不存在' };
         }
-        let ret = await sq.models.trade_order.create({
+        const order = await sq.models.trade_order.create({
             tradeContractId: trade_order_req.contract_id,
             tradeOrderGroupId: trade_order_req.group_id,
             mainVehicleId: trade_order_req.main_vehicle_id,
@@ -583,7 +639,7 @@ module.exports = {
             unit_price: trade_order_req.unit_price,
             running: true,
         });
-        await ret.createTrade_history_node({
+        await order.createTrade_history_node({
             action: '创建订单',
             timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
             operator: operator || '系统'
@@ -592,7 +648,150 @@ module.exports = {
             group.profit = 0;
             await group.save();
         }
-        return this.format_trade_order(await this.get_trade_order(ret.id));
+        return this.format_trade_order(await this.get_trade_order(order.id, company));
+    },
+    trade_order_link: async function (trade_order_id, link_req, operator, company, user) {
+        const sq = db_opt.get_sq();
+        let linked_plan;
+        await sq.transaction(async t => {
+            const order = await this.get_trade_order(trade_order_id, company, {
+                transaction: t,
+                lock: t.LOCK.UPDATE,
+            });
+            if (!order) {
+                throw { err_msg: '订单不存在或无权限操作' };
+            }
+            if (!order.running) {
+                throw { err_msg: '已结束订单不能关联采购计划' };
+            }
+            if (order.planId) {
+                throw { err_msg: '订单已关联采购计划' };
+            }
+            linked_plan = await this.create_linked_plan(order, link_req, company, user, t);
+            await order.createTrade_history_node({
+                action: `关联采购计划#${linked_plan.id}`,
+                timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
+                operator: operator || '系统'
+            }, { transaction: t });
+            await this.sync_linked_trade_order_price(linked_plan, operator, t);
+        });
+        const plan_lib = require('./plan_lib');
+        await plan_lib.after_buy_plan_created(linked_plan, user.online_token);
+        return this.format_trade_order(await this.get_trade_order(trade_order_id, company));
+    },
+    trade_order_plan: async function (trade_order_id, company) {
+        const order = await this.get_trade_order(trade_order_id, company);
+        if (!order || !order.planId) {
+            throw { err_msg: '关联计划不存在或无权限查看' };
+        }
+        const util_lib = require('./util_lib');
+        return { plan: await util_lib.get_single_plan_by_id(order.planId) };
+    },
+    finish_linked_trade_order: async function (plan, transaction = undefined) {
+        if (!plan || !plan.id || !plan.companyId) {
+            return;
+        }
+        const sq = db_opt.get_sq();
+        const order = await sq.models.trade_order.findOne({
+            where: { planId: plan.id },
+            include: this.trade_order_include(),
+            transaction,
+            lock: transaction ? transaction.LOCK.UPDATE : undefined,
+        });
+        if (!order || !order.running || order.is_settled || order.trade_contract.trade_stuff.companyId !== plan.companyId) {
+            return;
+        }
+        const rollback_nodes = await order.getTrade_history_nodes({
+            where: { action: { [db_opt.Op.like]: '关联采购计划回退%' } },
+            limit: 1,
+            transaction,
+        });
+        const ticket_lib = require('./ticket_lib');
+        const ticket = await ticket_lib.get_ticket(plan.id, plan);
+        const attachment = await ticket_lib.render_ticket_png(ticket);
+        order.running = false;
+        order.count = plan.count;
+        order.unit_price = plan.unit_price;
+        order.load_date = moment().format('YYYY-MM-DD HH:mm:ss');
+        await order.save({ transaction });
+        await order.createTrade_history_node({
+            action: rollback_nodes.length > 0 ? '重新出厂完成订单' : '完成订单',
+            timestamp: order.load_date,
+            operator: '系统',
+            attachment,
+            lat: plan.stuff.company.pos_lat,
+            lon: plan.stuff.company.pos_lon,
+        }, { transaction });
+    },
+    unlink_linked_trade_order: async function (plan, operator, transaction = undefined) {
+        if (!plan || !plan.id) {
+            return;
+        }
+        const sq = db_opt.get_sq();
+        const order = await sq.models.trade_order.findOne({
+            where: { planId: plan.id },
+            transaction,
+            lock: transaction ? transaction.LOCK.UPDATE : undefined,
+        });
+        if (!order) {
+            return;
+        }
+        await order.createTrade_history_node({
+            action: `关联采购计划#${plan.id}非正常关闭，已解除关联`,
+            timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
+            operator: operator || '系统',
+        }, { transaction });
+        order.planId = null;
+        await order.save({ transaction });
+    },
+    sync_linked_trade_order_price: async function (plan, operator, transaction = undefined) {
+        if (!plan || !plan.id) {
+            return;
+        }
+        const sq = db_opt.get_sq();
+        const order = await sq.models.trade_order.findOne({
+            where: { planId: plan.id },
+            transaction,
+            lock: transaction ? transaction.LOCK.UPDATE : undefined,
+        });
+        if (!order || order.is_settled) {
+            return;
+        }
+        const old_price = Number(order.unit_price);
+        const new_price = Number(plan.unit_price);
+        if (!Number.isFinite(new_price) || old_price === new_price) {
+            return;
+        }
+        order.unit_price = new_price;
+        await order.save({ transaction });
+        await order.createTrade_history_node({
+            action: `订单调价：单价由${old_price.toFixed(2)}元调整为${new_price.toFixed(2)}元，原因：关联采购计划#${plan.id}调价`,
+            timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
+            operator: operator || '系统',
+        }, { transaction });
+    },
+    rollback_linked_trade_order: async function (plan, rollback_content, operator, transaction = undefined) {
+        if (!plan || !plan.id) {
+            return;
+        }
+        const sq = db_opt.get_sq();
+        const order = await sq.models.trade_order.findOne({
+            where: { planId: plan.id },
+            transaction,
+            lock: transaction ? transaction.LOCK.UPDATE : undefined,
+        });
+        if (!order || order.is_settled) {
+            return;
+        }
+        order.running = true;
+        order.count = 0;
+        order.load_date = null;
+        await order.save({ transaction });
+        await order.createTrade_history_node({
+            action: `关联采购计划回退出厂：${rollback_content}，贸易订单恢复进行中`,
+            timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
+            operator: operator || '系统',
+        }, { transaction });
     },
     trade_order_change_price: async function (trade_order_id, unit_price, comment, operator, company) {
         if (!Number.isFinite(unit_price) || unit_price < 0) {
@@ -613,6 +812,9 @@ module.exports = {
             }
             if (order.is_settled) {
                 throw { err_msg: '已结算订单不允许调价' };
+            }
+            if (order.planId) {
+                throw { err_msg: '关联订单价格由采购计划同步，不能单独调价' };
             }
             let old_price = Number(order.unit_price);
             order.unit_price = unit_price;
@@ -635,6 +837,15 @@ module.exports = {
         }
         if (!order.running) {
             throw { err_msg: '订单已结束' };
+        }
+        if (order.planId) {
+            const util_lib = require('./util_lib');
+            const plan_lib = require('./plan_lib');
+            const plan = await util_lib.get_single_plan_by_id(order.planId);
+            if (!plan) {
+                throw { err_msg: '关联采购计划不存在，取消贸易订单失败' };
+            }
+            await plan_lib.plan_close(plan, operator || '系统', true);
         }
         order.running = false;
         order.count = 0;
@@ -668,6 +879,9 @@ module.exports = {
         }
         if (!order.running) {
             throw { err_msg: '订单已结束' };
+        }
+        if (order.planId) {
+            throw { err_msg: '关联订单需在采购计划出厂后自动完成' };
         }
         order.running = false;
         order.count = count;
@@ -717,8 +931,26 @@ module.exports = {
             limit: 20,
             offset: search_object.pageNo * 20,
         });
+        const formatted_orders = orders.map(this.format_trade_order);
+        const sale_company_ids = [...new Set(formatted_orders
+            .filter(order => order.running && !order.plan_id)
+            .map(order => order.contract.company.id))];
+        let link_contracts = [];
+        if (sale_company_ids.length > 0) {
+            link_contracts = await sq.models.contract.findAll({
+                where: {
+                    buyCompanyId: company.id,
+                    saleCompanyId: { [db_opt.Op.in]: sale_company_ids },
+                },
+                attributes: ['id', 'saleCompanyId'],
+            });
+        }
+        const linkable_company_ids = new Set(link_contracts.map(contract => contract.saleCompanyId));
+        formatted_orders.forEach(order => {
+            order.can_link = !!(order.running && !order.plan_id && linkable_company_ids.has(order.contract.company.id));
+        });
         return {
-            orders: orders.map(this.format_trade_order),
+            orders: formatted_orders,
             total: await sq.models.trade_order.count({ where: where, include: include }),
         };
     },

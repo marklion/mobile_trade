@@ -957,6 +957,8 @@ let db_opt = {
         _sq.models.company.hasMany(_sq.models.trade_order_group);
         _sq.models.trade_order.belongsTo(_sq.models.trade_order_group);
         _sq.models.trade_order_group.hasMany(_sq.models.trade_order);
+        _sq.models.trade_order.belongsTo(_sq.models.plan);
+        _sq.models.plan.hasOne(_sq.models.trade_order);
         _sq.models.trade_history_node.belongsTo(_sq.models.trade_order);
         _sq.models.trade_order.hasMany(_sq.models.trade_history_node);
         _sq.models.trade_history_node.belongsTo(_sq.models.trade_order_group);

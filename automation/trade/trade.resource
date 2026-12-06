@@ -132,6 +132,24 @@ Search Trade Order
     ${resp}  Req Get to Server  /trade/trade_order_search  ${token}  orders  ${page}  &{filters}
     RETURN  ${resp}
 
+Get Trade Order Link Contracts
+    [Arguments]  ${trade_contract_id}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  trade_contract_id=${trade_contract_id}
+    ${resp}  Req to Server  /trade/trade_order_link_contracts  ${token}  ${req}  exception=${exception}
+    IF  ${exception}
+        RETURN  ${resp}
+    END
+    RETURN  ${resp}[contracts]
+
+Get Trade Order Linked Plan
+    [Arguments]  ${trade_order_id}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${trade_order_id}
+    ${resp}  Req to Server  /trade/trade_order_plan  ${token}  ${req}  exception=${exception}
+    IF  ${exception}
+        RETURN  ${resp}
+    END
+    RETURN  ${resp}[plan]
+
 Change Trade Order Price
     [Arguments]  ${id}  ${unit_price}  ${token}=${trade_admin_token}  ${exception}=${False}  ${comment}=${None}
     ${req}  Create Dictionary  id=${id}  unit_price=${unit_price}

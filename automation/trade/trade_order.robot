@@ -3,7 +3,7 @@ Resource  trade.resource
 
 Suite Setup  Prepare Trade Order Test Environment
 Suite Teardown  Clean Up Trade Order Test Environment
-Test Teardown  Trade Contract Reset
+Test Teardown  Run Keywords  Trade Contract Reset  AND  Linked Purchase Reset
 
 *** Keywords ***
 Prepare Trade Order Test Environment
@@ -26,11 +26,39 @@ Prepare Trade Order Test Environment
     Set Suite Variable  ${trade_driver_b_id}  ${driver_b}[0][0]
 
 Clean Up Trade Order Test Environment
-    Clean Up Trade Test Environment
+    Trade Contract Reset
+    Linked Purchase Reset
+    RBAC reset
+    Company Reset
     DB Connect
     Execute Sql String  delete from vehicle where plate like 'trade_order_%'
     Execute Sql String  delete from driver where phone in ('19912001001', '19912001002')
     Disconnect From All Databases
+
+Linked Purchase Reset
+    Clear Table  archive_plan
+    Clear Table  plan_history
+    Clear Table  balance_history
+    Clear Table  plan
+    Clear Table  user_contract
+    Clear Table  contract_stuff
+    Clear Table  contract
+    Clear Table  stuff
+
+Prepare Normal Contract For Trade Link
+    Add Module To Company  ${trade_other_company}[id]  stuff
+    Add Module To Company  ${trade_other_company}[id]  sale_management
+    Add Module To Company  ${trade_other_company}[id]  scale
+    Add Module To User  ${trade_other_admin_token}  19912000002  stuff
+    Add Module To User  ${trade_other_admin_token}  19912000002  sale_management
+    Add Module To User  ${trade_other_admin_token}  19912000002  scale
+    ${stuff_req}  Create Dictionary  name=trade_linked_normal_stuff  comment=关联采购物料  expect_count=${20}  delay_days=${1}
+    ${normal_stuff}  Req to Server  /stuff/fetch  ${trade_other_admin_token}  ${stuff_req}
+    ${contract_req}  Create Dictionary  customer_id=${trade_company}[id]  begin_time=2026-01-01  end_time=2026-12-31  number=TRADE-LINK-001
+    ${normal_contract}  Req to Server  /sale_management/contract_make  ${trade_other_admin_token}  ${contract_req}
+    ${add_stuff_req}  Create Dictionary  contract_id=${normal_contract}[contract_id]  stuff_id=${normal_stuff}[id]
+    Req to Server  /sale_management/contract_add_stuff  ${trade_other_admin_token}  ${add_stuff_req}
+    RETURN  ${normal_contract}[contract_id]  ${normal_stuff}[id]
 
 Prepare Trade Order Contracts
     ${first_stuff}  Add Trade Stuff  trade_order_first_stuff
@@ -373,3 +401,159 @@ Validate Trade Settlement Permission And Input
     Length Should Be  ${other_summary}  0
     ${other_history}  Get Trade Balance History  ${trade_other_company}[id]  ${True}  token=${trade_other_admin_token}
     Length Should Be  ${other_history}  0
+
+
+Linked Purchase Plan Completes Trade Order After Delivery
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${empty_options}  Get Trade Order Link Contracts  ${first_contract}
+    Length Should Be  ${empty_options}  0
+    ${normal_contract_id}  ${normal_stuff_id}  Prepare Normal Contract For Trade Link
+    ${normal_contract}  Create Dictionary  contract_id=${normal_contract_id}
+    ${normal_stuff}  Create Dictionary  id=${normal_stuff_id}
+    ${options}  Get Trade Order Link Contracts  ${first_contract}
+    Length Should Be  ${options}  1
+    Should Be Equal As Numbers  ${options}[0][id]  ${normal_contract}[contract_id]
+    Should Be Equal As Numbers  ${options}[0][stuff][0][id]  ${normal_stuff}[id]
+    ${permission_error}  Get Trade Order Link Contracts  ${first_contract}  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${permission_error}  无权限
+    ${unlinked_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${unlinked_orders}  Search Trade Order  running=${True}
+    Length Should Be  ${unlinked_orders}  1
+    Should Be True  ${unlinked_orders}[0][can_link]
+    ${link_req}  Create Dictionary  id=${unlinked_order}[id]  link_contract_id=${normal_contract}[contract_id]  link_stuff_id=${normal_stuff}[id]  link_plan_time=2026-12-06  use_for=气化  drop_address=浙江省-杭州市-西湖区  comment=关联订单备注
+    ${order}  Req to Server  /trade/trade_order_link  ${trade_admin_token}  ${link_req}
+    Should Be True  ${order}[plan_id] > 0
+    ${linked_orders}  Search Trade Order  running=${True}
+    Length Should Be  ${linked_orders}  1
+    Should Not Be True  ${linked_orders}[0][can_link]
+    Should Be Equal As Numbers  ${linked_orders}[0][unit_price]  0
+    ${plan}  Get Trade Order Linked Plan  ${order}[id]
+    Should Be Equal As Numbers  ${plan}[id]  ${order}[plan_id]
+    Should Be Equal  ${plan}[plan_time]  2026-12-06
+    Should Be Equal  ${plan}[use_for]  气化
+    Should Be Equal  ${plan}[drop_address]  浙江省-杭州市-西湖区
+    Should Be Equal  ${plan}[comment]  关联订单备注
+    Should Be Equal As Numbers  ${plan}[company][id]  ${trade_company}[id]
+    Should Be Equal As Numbers  ${plan}[stuff][company][id]  ${trade_other_company}[id]
+    Should Be Equal As Numbers  ${plan}[status]  0
+    ${plan_req}  Create Dictionary  plan_id=${plan}[id]
+    Req to Server  /sale_management/order_sale_confirm  ${trade_other_admin_token}  ${plan_req}
+    Req to Server  /sale_management/order_sale_pay  ${trade_other_admin_token}  ${plan_req}
+    DB Connect
+    Execute Sql String  update company set pos_lat = 30.123456789, pos_lon = 120.987654321 where id = ${trade_other_company}[id]
+    Disconnect From All Databases
+    ${deliver_req}  Create Dictionary  plan_id=${plan}[id]  count=${20}  p_weight=${10}  m_weight=${30}
+    Req to Server  /scale/deliver  ${trade_other_admin_token}  ${deliver_req}
+    ${orders}  Search Trade Order  running=${False}
+    Length Should Be  ${orders}  1
+    Should Not Be True  ${orders}[0][running]
+    Should Be Equal As Numbers  ${orders}[0][count]  20
+    Should Not Be Empty  ${orders}[0][load_date]
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  4
+    Should Contain  ${history}[1][action]  关联采购计划
+    Should Contain  ${history}[2][action]  订单调价
+    Should Be Equal  ${history}[3][action]  完成订单
+    Should Match Regexp  ${history}[3][attachment]  ^/uploads/ticket_.*\\.png$
+    Should Be Equal As Numbers  ${history}[3][lat]  30.123456789
+    Should Be Equal As Numbers  ${history}[3][lon]  120.987654321
+    ${delivered_plan}  Get Trade Order Linked Plan  ${order}[id]
+    Should Be Equal As Numbers  ${delivered_plan}[status]  3
+    DB Connect
+    Execute Sql String  update company set change_finished_order_price_switch = 1 where id = ${trade_other_company}[id]
+    Disconnect From All Databases
+    ${plan_id_str}  Convert To String  ${plan}[id]
+    ${change_price_req}  Create Dictionary  unit_price=${150}  plan_id=${plan_id_str}  comment=出厂后调价
+    Req to Server  /stuff/change_price_by_plan  ${trade_other_admin_token}  ${change_price_req}
+    ${changed_orders}  Search Trade Order  running=${False}
+    Should Be Equal As Numbers  ${changed_orders}[0][unit_price]  150
+    Should Be Equal As Numbers  ${changed_orders}[0][count]  20
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  7
+    Should Contain  ${history}[4][action]  关联采购计划回退出厂
+    Should Contain  ${history}[5][action]  订单调价
+    Should Contain  ${history}[5][action]  150.00
+    Should Be Equal  ${history}[6][action]  重新出厂完成订单
+    Should Match Regexp  ${history}[6][attachment]  ^/uploads/ticket_.*\\.png$
+    Settle Trade Orders  ${trade_other_company}[id]  ${True}
+    ${settled_price_req}  Create Dictionary  unit_price=${180}  plan_id=${plan_id_str}  comment=结算后普通订单调价
+    Req to Server  /stuff/change_price_by_plan  ${trade_other_admin_token}  ${settled_price_req}
+    ${settled_orders}  Search Trade Order  running=${False}
+    Should Be True  ${settled_orders}[0][is_settled]
+    Should Be Equal As Numbers  ${settled_orders}[0][unit_price]  150
+    ${settled_history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${settled_history}  8
+    ${finish_error}  Finish Trade Order  ${order}[id]  ${20}  exception=${True}
+    Should Contain  ${finish_error}  订单已结束
+
+
+Linked Plan Prices Synchronize To Unsettled Trade Order
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${normal_contract_id}  ${normal_stuff_id}  Prepare Normal Contract For Trade Link
+    ${unlinked_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${link_req}  Create Dictionary  id=${unlinked_order}[id]  link_contract_id=${normal_contract_id}  link_stuff_id=${normal_stuff_id}  link_plan_time=2026-12-06  use_for=气化  drop_address=浙江省-杭州市-西湖区  comment=关联订单备注
+    ${order}  Req to Server  /trade/trade_order_link  ${trade_admin_token}  ${link_req}
+    Should Be Equal As Numbers  ${order}[unit_price]  0
+    ${manual_price_error}  Change Trade Order Price  ${order}[id]  ${110}  comment=关联订单单独调价  exception=${True}
+    Should Contain  ${manual_price_error}  不能单独调价
+    ${plan_id_str}  Convert To String  ${order}[plan_id]
+    ${direct_price_req}  Create Dictionary  unit_price=${120}  plan_id=${plan_id_str}  comment=普通订单直接调价
+    Req to Server  /stuff/change_price_by_plan  ${trade_other_admin_token}  ${direct_price_req}
+    ${direct_orders}  Search Trade Order  running=${True}
+    Should Be Equal As Numbers  ${direct_orders}[0][unit_price]  120
+    ${stuff_price_req}  Create Dictionary  stuff_id=${normal_stuff_id}  price=${130}  to_plan=${True}  comment=物料价格同步计划
+    Req to Server  /stuff/change_price  ${trade_other_admin_token}  ${stuff_price_req}
+    ${stuff_orders}  Search Trade Order  running=${True}
+    Should Be Equal As Numbers  ${stuff_orders}[0][unit_price]  130
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  5
+    Should Contain  ${history}[2][action]  100.00
+    Should Contain  ${history}[2][action]  0.00
+    Should Contain  ${history}[3][action]  120.00
+    Should Contain  ${history}[4][action]  130.00
+
+Abnormal Plan Close Unlinks And Trade Cancel Closes Plan First
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${normal_contract_id}  ${normal_stuff_id}  Prepare Normal Contract For Trade Link
+    ${unlinked_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${link_req}  Create Dictionary  id=${unlinked_order}[id]  link_contract_id=${normal_contract_id}  link_stuff_id=${normal_stuff_id}  link_plan_time=2026-12-06  use_for=气化  drop_address=浙江省-杭州市-西湖区  comment=关联订单备注
+    ${order}  Req to Server  /trade/trade_order_link  ${trade_admin_token}  ${link_req}
+    ${plan_req}  Create Dictionary  plan_id=${order}[plan_id]
+    Req to Server  /sale_management/order_sale_confirm  ${trade_other_admin_token}  ${plan_req}
+    Req to Server  /sale_management/order_sale_pay  ${trade_other_admin_token}  ${plan_req}
+    DB Connect
+    Execute Sql String  update plan set enter_time = now() where id = ${order}[plan_id]
+    Disconnect From All Databases
+    ${cancel_error}  Cancel Trade Order  ${order}[id]  exception=${True}
+    Should Contain  ${cancel_error}  已进厂,无法关闭
+    ${running_orders}  Search Trade Order  running=${True}
+    Length Should Be  ${running_orders}  1
+    Should Be Equal As Numbers  ${running_orders}[0][plan_id]  ${order}[plan_id]
+    DB Connect
+    Execute Sql String  update plan set enter_time = null where id = ${order}[plan_id]
+    Disconnect From All Databases
+    Req to Server  /sale_management/close  ${trade_other_admin_token}  ${plan_req}
+    ${unlinked_orders}  Search Trade Order  running=${True}
+    Should Be True  ${unlinked_orders}[0][can_link]
+    Dictionary Should Not Contain Key  ${unlinked_orders}[0]  plan_id
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  4
+    Should Contain  ${history}[3][action]  非正常关闭
+    Should Contain  ${history}[3][action]  解除关联
+    ${cancel_resp}  Cancel Trade Order  ${order}[id]
+    Should Be True  ${cancel_resp}[result]
+    ${cancelled_history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${cancelled_history}  5
+    Should Be Equal  ${cancelled_history}[4][action]  取消订单
+    ${second_order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_b_id}  ${trade_behind_vehicle_b_id}  ${trade_driver_b_id}
+    ${second_link_req}  Create Dictionary  id=${second_order}[id]  link_contract_id=${normal_contract_id}  link_stuff_id=${normal_stuff_id}  link_plan_time=2026-12-06  use_for=气化  drop_address=浙江省-杭州市-西湖区  comment=关联订单备注
+    ${second_linked}  Req to Server  /trade/trade_order_link  ${trade_admin_token}  ${second_link_req}
+    ${second_cancel}  Cancel Trade Order  ${second_order}[id]
+    Should Be True  ${second_cancel}[result]
+    ${second_plan_req}  Create Dictionary  plan_id=${second_linked}[plan_id]
+    ${second_plan_resp}  Req to Server  /sale_management/get_order_by_id  ${trade_other_admin_token}  ${second_plan_req}
+    Should Be Equal As Numbers  ${second_plan_resp}[plan][status]  3
+    Should Be True  ${second_plan_resp}[plan][manual_close]
+    ${second_history}  Get Trade Order History  ${second_order}[id]
+    Should Contain  ${second_history}[3][action]  解除关联
+    Should Be Equal  ${second_history}[4][action]  取消订单

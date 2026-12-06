@@ -15,6 +15,7 @@ const mutex = new Mutex();
 const king_dee_start_lib = require('./king_dee_start_lib');
 const { Sequelize } = require('sequelize');
 const all_plugin = require('../plugin/all_plugin');
+const trade_lib = require('./trade_lib');
 const g_verify_pay_company_set = new Set();
 const g_verify_pay_pending_map = new Map();
 const g_vpcs_mutex = new Mutex();
@@ -109,7 +110,67 @@ module.exports = {
             await this.dup_plan(plan, token, t);
         }
         await hook_plan('deliver_plan', plan);
+        await trade_lib.finish_linked_trade_order(plan, t);
         this.verify_pay_against_same_company(plan.company.id);
+    },
+    create_buy_plan: async function (body, buy_company, user, options = {}) {
+        const sq = db_opt.get_sq();
+        const transaction = options.transaction;
+        const query_options = transaction ? { transaction } : {};
+        const stuff = await sq.models.stuff.findByPk(body.stuff_id, query_options);
+        if (!stuff) {
+            throw { err_msg: '货物不存在' };
+        }
+        const sale_company = await stuff.getCompany(query_options);
+        if (!sale_company) {
+            throw { err_msg: '销售公司不存在' };
+        }
+        if (await this.is_in_blacklist(sale_company.id, body.driver_id, body.main_vehicle_id, body.behind_vehicle_id)) {
+            throw { err_msg: '创建计划失败，司机或车辆已被列入黑名单' };
+        }
+        const driver = await sq.models.driver.findByPk(body.driver_id, query_options);
+        const main_vehicle = await sq.models.vehicle.findByPk(body.main_vehicle_id, query_options);
+        const behind_vehicle = await sq.models.vehicle.findByPk(body.behind_vehicle_id, query_options);
+        if (!buy_company || !driver || !main_vehicle || !behind_vehicle || !user) {
+            throw { err_msg: '创建计划失败' };
+        }
+        const new_plan = await sq.models.plan.create({
+            plan_time: body.plan_time,
+            comment: body.comment,
+            use_for: body.use_for,
+            drop_address: body.drop_address,
+        }, query_options);
+        await new_plan.setStuff(stuff, query_options);
+        await new_plan.setCompany(buy_company, query_options);
+        await new_plan.setDriver(driver, query_options);
+        await new_plan.setMain_vehicle(main_vehicle, query_options);
+        await new_plan.setBehind_vehicle(behind_vehicle, query_options);
+        await new_plan.setRbac_user(user, query_options);
+        await this.rp_history_create(new_plan, user.name, query_options);
+        new_plan.unit_price = stuff.price;
+        const contracts = this.pick_sale_contracts_for_supply(
+            await this.get_sale_contracts_for_buyer_and_supply_company(buy_company.id, sale_company.id, false, transaction),
+            sale_company.id
+        );
+        if (contracts.length === 1) {
+            new_plan.unit_price = await this.get_contract_effective_unit_price(contracts[0], stuff, new_plan.unit_price);
+        }
+        new_plan.status = 0;
+        new_plan.trans_company_name = body.trans_company_name;
+        if (options.bidding_item) {
+            await new_plan.setBidding_item(options.bidding_item, query_options);
+            new_plan.unit_price = options.bidding_item.price;
+            new_plan.from_bidding = true;
+        }
+        await new_plan.save(query_options);
+        return await util_lib.get_single_plan_by_id(new_plan.id, transaction);
+    },
+    after_buy_plan_created: async function (plan, token) {
+        this.mark_dup_info(plan.id);
+        wx_api_util.send_plan_status_msg(plan);
+        if (plan.stuff.use_for_buy && plan.stuff.auto_confirm_order) {
+            await this.confirm_single_plan(plan.id, token, true);
+        }
     },
     fetch_vehicle: async function (_plate, _is_behind) {
         let sq = db_opt.get_sq();
@@ -1410,6 +1471,7 @@ module.exports = {
         else {
             await this.rp_history_close(plan, name);
         }
+        await trade_lib.unlink_linked_trade_order(plan, name, t);
     },
     plan_enter: async function (_plan_id, _token, is_exit = false, existing_t = null) {
         let tmp_plan = await util_lib.get_single_plan_by_id(_plan_id);
@@ -1441,6 +1503,7 @@ module.exports = {
         await this.action_in_plan(_plan_id, _token, -1, async (plan, t) => {
             let need_verify_balance = false;
             let skip_self_auto_verify = false;
+            let checkout_rollback_done = false;
             let rollback_content = '';
             if (plan.manual_close) {
                 throw { err_msg: '已关闭,无法回退' };
@@ -1490,6 +1553,7 @@ module.exports = {
                 }
             } else if (plan.status == 3) {
                 await this.plan_rollback(plan.id, _token, msg, true, t, allow_group_member_operate);
+                checkout_rollback_done = true;
                 if (plan.checkout_delay) {
                     return;
                 }
@@ -1505,7 +1569,12 @@ module.exports = {
             rollback_content += ':' + msg;
             await plan.save({ transaction: t });
             wx_api_util.send_plan_status_msg(plan)
-            await this.record_plan_history(plan, (await rbac_lib.get_user_by_token(_token)).name, rollback_content);
+            const operator = (await rbac_lib.get_user_by_token(_token)).name;
+            await this.record_plan_history(plan, operator, rollback_content);
+            const is_delivery_rollback = rollback_content.startsWith('回退结算') || rollback_content.startsWith('回退发车');
+            if (is_delivery_rollback && (for_checkout_rollback || !checkout_rollback_done)) {
+                await trade_lib.rollback_linked_trade_order(plan, rollback_content, operator, t);
+            }
             if (need_verify_balance) {
                 const skip_plan_ids = skip_self_auto_verify ? [plan.id] : [];
                 this.verify_pay_against_same_company(plan.company.id, skip_plan_ids);
@@ -1845,8 +1914,8 @@ module.exports = {
     rp_history_cancel_checkin: async function (_plan, _operator) {
         await util_lib.history_record_cancel_checkin(_plan, _operator);
     },
-    rp_history_create: async function (_plan, _operator) {
-        await this.record_plan_history(_plan, _operator, '创建');
+    rp_history_create: async function (_plan, _operator, transaction = undefined) {
+        await this.record_plan_history(_plan, _operator, '创建', transaction);
     },
     rp_history_confirm: async function (_plan, _operator) {
         await this.record_plan_history(_plan, _operator, '确认');
@@ -1907,6 +1976,7 @@ module.exports = {
     },
     rp_history_price_change: async function (_plan, _operator, _new_price) {
         await this.record_plan_history(_plan, _operator, '价格变为:' + _new_price);
+        await trade_lib.sync_linked_trade_order_price(_plan, _operator);
     },
     get_factory_recharge_notices: async function (company) {
         let ret = [];

@@ -4,6 +4,7 @@ const group_lib = require('../lib/group_lib');
 const db_opt = require('../db_opt');
 const util_lib = require('../lib/util_lib');
 const cash_lib = require('../lib/cash_lib');
+const trade_lib = require('../lib/trade_lib');
 const sq = db_opt.get_sq();
 async function resolve_stuff_scope_company(token, stat_context_company_id, need_write = false) {
     const home_company = await rbac_lib.get_company_by_token(token);
@@ -652,6 +653,7 @@ module.exports = {
                                 plan.unit_price = unitPrice;
                                 plan.checkout_delay = false;
                                 await plan.save();
+                                await trade_lib.sync_linked_trade_order_price(plan, user.name, t);
                                 plan_lib.verify_pay_against_same_company(plan.companyId);
                                 if (plan.status == 3) {
                                     if (plan.is_buy) {

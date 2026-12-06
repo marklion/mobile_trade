@@ -72,7 +72,15 @@
                 <template #default="scope">{{ scope.row.group ? `#${scope.row.group.id} ${scope.row.group.name}` : '-' }}</template>
               </el-table-column>
               <el-table-column prop="contract.stuff.name" label="物料" min-width="120" show-overflow-tooltip />
-              <el-table-column prop="contract.company.name" label="交易公司" min-width="160" show-overflow-tooltip />
+              <el-table-column label="交易公司" min-width="220" show-overflow-tooltip>
+                <template #default="scope">
+                  <div class="company-cell">
+                    <span class="company-name">{{ scope.row.contract.company.name }}</span>
+                    <el-button v-if="scope.row.plan_id" type="primary" plain size="mini" @click="open_linked_plan(scope.row)">查看</el-button>
+                    <el-button v-else-if="scope.row.can_link" type="primary" plain size="mini" @click="open_link(scope.row)">关联</el-button>
+                  </div>
+                </template>
+              </el-table-column>
               <el-table-column label="类型" width="80" align="center">
                 <template #default="scope">
                   <el-tag :type="scope.row.contract.is_buy ? 'warning' : 'success'">
@@ -111,9 +119,9 @@
               </el-table-column>
               <el-table-column label="操作" width="310" fixed="right" align="center">
                 <template #default="scope">
-                  <el-button v-if="scope.row.running" type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
+                  <el-button v-if="scope.row.running && !scope.row.plan_id" type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
                   <el-button v-if="scope.row.running" type="danger" size="mini" @click="cancel_order(scope.row)">取消</el-button>
-                  <el-button v-if="!scope.row.is_settled" type="text" size="mini" @click="open_change_price(scope.row)">调价</el-button>
+                  <el-button v-if="!scope.row.is_settled && !scope.row.plan_id" type="text" size="mini" @click="open_change_price(scope.row)">调价</el-button>
                   <el-button type="text" size="mini" @click="open_history(scope.row)">历史</el-button>
                 </template>
               </el-table-column>
@@ -178,6 +186,47 @@
         <el-button type="primary" :loading="creating" @click="create_order">确定</el-button>
       </template>
     </el-dialog>
+    <el-dialog :title="`关联贸易订单 #${link_order ? link_order.id : ''} 的采购计划`" :visible.sync="show_link_dialog" width="520px" append-to-body :close-on-click-modal="false">
+      <div v-loading="link_loading">
+        <el-alert title="提交后将基于当前贸易订单创建工厂采购计划" type="info" :closable="false" show-icon />
+        <el-form ref="link_form" :model="link_form" :rules="link_rules" label-width="100px" class="link-form">
+          <el-form-item label="采购合同" prop="contract_id">
+            <el-select v-model="link_form.contract_id" placeholder="请选择采购合同" style="width: 100%;" @change="link_contract_changed">
+              <el-option v-for="contract in link_contracts" :key="contract.id" :label="link_contract_label(contract)" :value="contract.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="合同物料" prop="stuff_id">
+            <el-select v-model="link_form.stuff_id" placeholder="请选择合同中的物料" style="width: 100%;">
+              <el-option v-for="stuff in available_link_stuff" :key="stuff.id" :label="stuff.name" :value="stuff.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="计划日期" prop="plan_time">
+            <el-date-picker v-model="link_form.plan_time" type="date" value-format="yyyy-MM-dd" placeholder="请选择计划日期" style="width: 100%;" />
+          </el-form-item>
+          <el-form-item label="用途" prop="use_for">
+            <el-select v-model="link_form.use_for" placeholder="请选择用途" style="width: 100%;">
+              <el-option v-for="item in use_for_array" :key="item" :label="item" :value="item" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="卸货地点" prop="drop_address">
+            <el-cascader v-model="link_form.drop_address" placeholder="请选择，可搜索" :options="getRegion()" filterable style="width: 100%;" />
+          </el-form-item>
+          <el-form-item v-if="support_location_detail" label="详细地址" prop="location_detail">
+            <el-input v-model="link_form.location_detail" placeholder="请输入详细地址：门牌号" />
+          </el-form-item>
+          <el-form-item label="备注" prop="comment">
+            <el-input v-model="link_form.comment" type="textarea" :rows="2" placeholder="请输入备注" />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="show_link_dialog = false">取消</el-button>
+        <el-button type="primary" :loading="creating_link" @click="submit_link">提交</el-button>
+      </template>
+    </el-dialog>
+    <el-drawer destroy-on-close title="计划详情" :visible.sync="show_plan_detail" direction="rtl" size="70%" append-to-body>
+      <order-detail v-if="focus_plan" :motived="false" :plan="focus_plan" @refresh="linked_plan_changed" />
+    </el-drawer>
     <el-dialog title="完成贸易订单" :visible.sync="show_finish_dialog" width="560px" :close-on-click-modal="false">
       <el-form ref="finish_form" :model="finish_form" :rules="finish_rules" label-width="100px">
         <el-form-item label="订单ID">
@@ -227,7 +276,9 @@ import PageContent from '@/components/PageContent.vue'
 import TradeContractSelect from '@/components/TradeContractSelect.vue'
 import TradeOrderGroupSelect from '@/components/TradeOrderGroupSelect.vue'
 import TradeOrderPriceDialog from '@/components/TradeOrderPriceDialog.vue'
+import OrderDetail from '@/components/OrderDetail.vue'
 import moment from 'moment'
+import { pcTextArr } from 'element-china-area-data'
 
 const empty_create_form = () => ({
     group_id: '',
@@ -246,7 +297,8 @@ export default {
         'page-content': PageContent,
         'trade-contract-select': TradeContractSelect,
         'trade-order-group-select': TradeOrderGroupSelect,
-        'trade-order-price-dialog': TradeOrderPriceDialog
+        'trade-order-price-dialog': TradeOrderPriceDialog,
+        'order-detail': OrderDetail
     },
     data: function() {
         const validate_count = (rule, value, callback) => {
@@ -279,10 +331,35 @@ export default {
             history_nodes: [],
             history_loading: false,
             creating: false,
+            creating_link: false,
             finishing: false,
             create_form_version: 0,
             create_form: empty_create_form(),
             selected_vehicle: null,
+            link_order: null,
+            link_contracts: [],
+            link_loading: false,
+            show_link_dialog: false,
+            support_location_detail: false,
+            use_for_array: ['气化', '气站', '其他'],
+            link_form: {
+                contract_id: '',
+                stuff_id: '',
+                plan_time: '',
+                use_for: '',
+                drop_address: [],
+                location_detail: '',
+                comment: ''
+            },
+            link_rules: {
+                contract_id: [{ required: true, type: 'number', message: '请选择采购合同', trigger: 'change' }],
+                stuff_id: [{ required: true, type: 'number', message: '请选择合同物料', trigger: 'change' }],
+                plan_time: [{ required: true, message: '请选择计划日期', trigger: 'change' }],
+                use_for: [{ required: true, message: '请选择用途', trigger: 'change' }],
+                drop_address: [{ required: true, type: 'array', message: '请选择卸货地点', trigger: 'change' }]
+            },
+            show_plan_detail: false,
+            focus_plan: null,
             create_rules: {
                 group_id: [{ required: true, type: 'number', min: 1, message: '请选择采销组合', trigger: 'change' }],
                 contract_id: [{ required: true, type: 'number', min: 1, message: '请选择贸易合同', trigger: 'change' }],
@@ -350,6 +427,10 @@ export default {
         },
         driver_fetch_url: function() {
             return `/${this.vehicle_api_prefix}/fetch_driver`
+        },
+        available_link_stuff: function() {
+            const contract = this.link_contracts.find(item => item.id === this.link_form.contract_id)
+            return contract && contract.stuff ? contract.stuff : []
         }
     },
     methods: {
@@ -416,6 +497,58 @@ export default {
         contract_selected: function(contract) {
             this.create_form.contract_is_buy = contract ? contract.is_buy : null
             this.selected_vehicle = null
+        },
+        getRegion: function() {
+            return pcTextArr
+        },
+        link_contract_label: function(contract) {
+            const number = contract.number ? ` ${contract.number}` : ''
+            return `#${contract.id}${number}（${contract.begin_time || '-'} 至 ${contract.end_time || '-'}）`
+        },
+        link_contract_changed: function() {
+            this.link_form.stuff_id = ''
+            if (this.available_link_stuff.length === 1) {
+                this.link_form.stuff_id = this.available_link_stuff[0].id
+            }
+        },
+        open_link: async function(row) {
+            this.link_order = row
+            this.link_contracts = []
+            this.link_form = {
+                contract_id: '',
+                stuff_id: '',
+                plan_time: moment().format('YYYY-MM-DD'),
+                use_for: '',
+                drop_address: [],
+                location_detail: '',
+                comment: ''
+            }
+            this.show_link_dialog = true
+            this.link_loading = true
+            try {
+                const [resp, locationResp] = await Promise.all([
+                    this.$send_req('/trade/trade_order_link_contracts', {
+                        trade_contract_id: row.contract.id
+                    }),
+                    this.$send_req('/global/get_support_location_detail', {})
+                ])
+                this.link_contracts = resp.contracts || []
+                this.support_location_detail = locationResp.support_location_detail
+                if (this.link_contracts.length === 1) {
+                    this.link_form.contract_id = this.link_contracts[0].id
+                    this.link_contract_changed()
+                }
+                this.$nextTick(() => {
+                    if (this.$refs.link_form) {
+                        this.$refs.link_form.clearValidate()
+                    }
+                })
+            } catch (error) {
+                this.show_link_dialog = false
+                console.error(error)
+            } finally {
+                this.link_loading = false
+            }
         },
         isCarNo: function(carNo) {
             const regularPlatePattern = /^[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼][A-HJ-NP-Z][A-HJ-NP-Z0-9]{4}[A-HJ-NP-Z0-9挂学警港澳]$/
@@ -513,6 +646,24 @@ export default {
             this.create_form_version += 1
             this.show_create_dialog = true
         },
+        make_create_request: async function() {
+            const [main_vehicle, behind_vehicle, driver] = await Promise.all([
+                this.$send_req(this.vehicle_fetch_url, { plate: this.create_form.main_vehicle_plate }),
+                this.$send_req(this.vehicle_fetch_url, { plate: this.create_form.behind_vehicle_plate }),
+                this.$send_req(this.driver_fetch_url, {
+                    phone: this.create_form.driver_phone,
+                    name: this.create_form.driver_name
+                })
+            ])
+            return {
+                group_id: this.create_form.group_id,
+                contract_id: this.create_form.contract_id,
+                main_vehicle_id: main_vehicle.id,
+                behind_vehicle_id: behind_vehicle.id,
+                driver_id: driver.id,
+                unit_price: this.create_form.unit_price
+            }
+        },
         create_order: function() {
             this.$refs.create_form.validate(async valid => {
                 if (!valid) {
@@ -520,22 +671,8 @@ export default {
                 }
                 this.creating = true
                 try {
-                    const [main_vehicle, behind_vehicle, driver] = await Promise.all([
-                        this.$send_req(this.vehicle_fetch_url, { plate: this.create_form.main_vehicle_plate }),
-                        this.$send_req(this.vehicle_fetch_url, { plate: this.create_form.behind_vehicle_plate }),
-                        this.$send_req(this.driver_fetch_url, {
-                            phone: this.create_form.driver_phone,
-                            name: this.create_form.driver_name
-                        })
-                    ])
-                    await this.$send_req('/trade/trade_order_create', {
-                        group_id: this.create_form.group_id,
-                        contract_id: this.create_form.contract_id,
-                        main_vehicle_id: main_vehicle.id,
-                        behind_vehicle_id: behind_vehicle.id,
-                        driver_id: driver.id,
-                        unit_price: this.create_form.unit_price
-                    })
+                    const req = await this.make_create_request()
+                    await this.$send_req('/trade/trade_order_create', req)
                     this.$message.success('贸易订单创建成功')
                     this.show_create_dialog = false
                     this.$refs.order_list.refresh(1)
@@ -546,6 +683,50 @@ export default {
                     this.creating = false
                 }
             })
+        },
+        submit_link: async function() {
+            const link_valid = await new Promise(resolve => {
+                this.$refs.link_form.validate(valid => resolve(valid))
+            })
+            if (!link_valid) {
+                return
+            }
+            this.creating_link = true
+            try {
+                await this.$send_req('/trade/trade_order_link', {
+                    id: this.link_order.id,
+                    link_contract_id: this.link_form.contract_id,
+                    link_stuff_id: this.link_form.stuff_id,
+                    link_plan_time: this.link_form.plan_time,
+                    use_for: this.link_form.use_for,
+                    drop_address: [
+                        ...this.link_form.drop_address,
+                        ...(this.link_form.location_detail ? [this.link_form.location_detail] : [])
+                    ].join('-'),
+                    comment: this.link_form.comment
+                })
+                this.show_link_dialog = false
+                this.$message.success('采购计划关联成功')
+                this.refresh_current()
+            } catch (error) {
+                console.error(error)
+            } finally {
+                this.creating_link = false
+            }
+        },
+        open_linked_plan: async function(row) {
+            try {
+                const resp = await this.$send_req('/trade/trade_order_plan', { id: row.id })
+                this.focus_plan = resp.plan
+                this.show_plan_detail = true
+            } catch (error) {
+                console.error(error)
+            }
+        },
+        linked_plan_changed: function() {
+            this.show_plan_detail = false
+            this.focus_plan = null
+            this.refresh_current()
         },
         open_finish: function(row) {
             this.finish_form = {
@@ -622,7 +803,10 @@ export default {
         },
         cancel_order: async function(row) {
             try {
-                await this.$confirm(`确定取消贸易订单 #${row.id} 吗？`, '取消确认', {
+                const confirm_message = row.plan_id
+                    ? `确定取消贸易订单 #${row.id} 吗？系统将先尝试取消关联采购计划，取消失败时本订单也不会取消。`
+                    : `确定取消贸易订单 #${row.id} 吗？`
+                await this.$confirm(confirm_message, '取消确认', {
                     confirmButtonText: '确定',
                     cancelButtonText: '返回',
                     type: 'warning'
@@ -690,6 +874,23 @@ export default {
 
 .order-detail {
     margin: 10px 30px;
+}
+
+.company-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.company-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.link-form {
+    margin-top: 18px;
 }
 
 .secondary-text {

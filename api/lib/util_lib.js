@@ -116,6 +116,7 @@ module.exports = {
             include: this.plan_detail_include()
         }
         if (_t != undefined) {
+            options.transaction = _t;
             options.lock = _t.LOCK.UPDATE;
         }
         ret = await sq.models.plan.findByPk(_plan_id, options);
