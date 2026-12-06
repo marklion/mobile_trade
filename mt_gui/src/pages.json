@@ -99,6 +99,24 @@
 						"navigationBarTextStyle": "white",
 						"navigationBarTitleText": "掌易助理"
 					}
+				},
+				{
+					"path": "Contract",
+					"style": {
+						"enablePullDownRefresh": true,
+						"navigationBarBackgroundColor": "#2F3FCF",
+						"navigationBarTextStyle": "white",
+						"navigationBarTitleText": "合同管理"
+					}
+				},
+				{
+					"path": "Stuff",
+					"style": {
+						"enablePullDownRefresh": true,
+						"navigationBarBackgroundColor": "#2F3FCF",
+						"navigationBarTextStyle": "white",
+						"navigationBarTitleText": "物料管理"
+					}
 				}
 			]
 		},
@@ -191,15 +209,6 @@
 					}
 				},
 				{
-					"path": "Contract",
-					"style": {
-						"enablePullDownRefresh": true,
-						"navigationBarBackgroundColor": "#2F3FCF",
-						"navigationBarTextStyle": "white",
-						"navigationBarTitleText": "合同管理"
-					}
-				},
-				{
 					"path": "VehicleTeam",
 					"style": {
 						"enablePullDownRefresh": true,
@@ -250,15 +259,6 @@
 						"navigationBarBackgroundColor": "#2F3FCF",
 						"navigationBarTextStyle": "white",
 						"navigationBarTitleText": "掌易助理"
-					}
-				},
-				{
-					"path": "Stuff",
-					"style": {
-						"enablePullDownRefresh": true,
-						"navigationBarBackgroundColor": "#2F3FCF",
-						"navigationBarTextStyle": "white",
-						"navigationBarTitleText": "物料管理"
 					}
 				},
 				{
