@@ -44,6 +44,7 @@ case "${SHARD}" in
             /automation/stuff/subsidy.robot
             /automation/trade/trade_stuff.robot
             /automation/trade/trade_contract.robot
+            /automation/trade/trade_order.robot
         )
         ;;
     all)
