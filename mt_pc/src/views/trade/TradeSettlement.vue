@@ -61,6 +61,8 @@
               <template #default="scope">
                 <div>￥{{ format_balance(scope.row.balance, scope.row.is_buy) }}</div>
                 <div>{{ balance_meaning(scope.row.is_buy) }}</div>
+                <div class="expected-amount">￥{{ format_money(scope.row.expected_amount) }}</div>
+                <div>{{ expected_amount_meaning(scope.row.is_buy) }}</div>
               </template>
             </el-table-column>
             <el-table-column label="操作" width="310" fixed="right" align="center">
@@ -204,6 +206,9 @@ export default {
         balance_meaning: function(is_buy) {
             return is_buy ? '对方欠我方' : '我方欠对方'
         },
+        expected_amount_meaning: function(is_buy) {
+            return is_buy ? '我方还需付对方' : '对方还需付我方'
+        },
         display_balance: function(value, is_buy) {
             return Number(value || 0) * (is_buy ? 1 : -1)
         },
@@ -336,6 +341,12 @@ export default {
 
 .contract-balance {
     line-height: 24px;
+}
+
+.expected-amount {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #ebeef5;
 }
 
 .amount-increase {

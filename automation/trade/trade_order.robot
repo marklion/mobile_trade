@@ -251,6 +251,32 @@ Settle Completed Non Zero Buy Trade Orders
     Should Be Equal As Numbers  ${history}[1][amount]  500
     Should Contain  ${history}[1][reason]  预付：采购预付款
 
+Calculate Expected Amount For Unsettled And Uncancelled Trade Orders
+    ${stuff}  Add Trade Stuff  trade_order_expected_amount  expect_load=${12.5}
+    Add Trade Contract  ${stuff}[id]  ${trade_other_company}[id]
+    ${contracts}  Search Trade Contract  stuffId=${stuff}[id]
+    ${contract}  Set Variable  ${contracts}[0][id]
+    ${running_order}  Create Trade Order  ${contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${100}
+    ${finished_order}  Create Trade Order  ${contract}  ${trade_main_vehicle_b_id}  ${trade_behind_vehicle_b_id}  ${trade_driver_b_id}  unit_price=${200}
+    ${cancelled_order}  Create Trade Order  ${contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${300}
+    Finish Trade Order  ${finished_order}[id]  ${7}
+    Cancel Trade Order  ${cancelled_order}[id]
+    ${summary}  Search Trade Settlement  company_id=${trade_other_company}[id]  is_buy=${True}
+    Length Should Be  ${summary}  1
+    Should Be Equal As Numbers  ${summary}[0][expected_amount]  3750
+    Should Be Equal As Numbers  ${summary}[0][order_count]  1
+    Should Be Equal As Numbers  ${summary}[0][order_amount]  1400
+    Settle Trade Orders  ${trade_other_company}[id]  ${True}
+    ${summary}  Search Trade Settlement  company_id=${trade_other_company}[id]  is_buy=${True}
+    Should Be Equal As Numbers  ${summary}[0][expected_amount]  1250
+    Should Be Equal As Numbers  ${summary}[0][order_count]  0
+    ${sale_stuff}  Add Trade Stuff  trade_order_sale_expected_amount  expect_load=${8.25}
+    Add Trade Contract  ${sale_stuff}[id]  ${trade_other_company}[id]  is_buy=${False}
+    ${sale_contracts}  Search Trade Contract  stuffId=${sale_stuff}[id]
+    Create Trade Order  ${sale_contracts}[0][id]  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}  unit_price=${50}
+    ${sale_summary}  Search Trade Settlement  company_id=${trade_other_company}[id]  is_buy=${False}
+    Should Be Equal As Numbers  ${sale_summary}[0][expected_amount]  412.5
+
 Settle Sale Orders And Record Advance Receipt
     ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
     ${sale_stuff}  Add Trade Stuff  trade_order_sale_settlement

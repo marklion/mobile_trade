@@ -55,6 +55,7 @@ const settlement_resp = {
     is_buy: { type: Boolean, mean: '是否采购', example: true },
     order_count: { type: Number, mean: '待结算订单数', example: 2 },
     order_amount: { type: Number, mean: '待结算订单金额', example: 6000 },
+    expected_amount: { type: Number, mean: '未结算且未取消订单的期望金额合计', example: 9000 },
     balance: { type: Number, mean: '当前余额合计', example: 1000 },
     contracts: { type: Array, mean: '合同余额明细', explain: settlement_contract_resp },
 };
@@ -273,7 +274,7 @@ module.exports = {
         },
         settlement_search: {
             name: '查询贸易结算汇总',
-            description: '按往来公司和合同类型汇总待结算订单及当前余额',
+            description: '按往来公司和合同类型汇总待结算订单、期望应付金额及当前余额',
             is_write: false,
             is_get_api: true,
             params: {

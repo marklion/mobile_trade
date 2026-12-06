@@ -188,6 +188,16 @@ module.exports = {
             count: { [db_opt.Op.ne]: 0 },
         };
     },
+    expected_order_where: function (contract_ids) {
+        return {
+            tradeContractId: { [db_opt.Op.in]: contract_ids },
+            is_settled: false,
+            [db_opt.Op.or]: [
+                { running: true },
+                { load_date: { [db_opt.Op.ne]: null } },
+            ],
+        };
+    },
     round_money: function (value) {
         return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
     },
@@ -336,6 +346,7 @@ module.exports = {
                     is_buy: contract.is_buy,
                     order_count: 0,
                     order_amount: 0,
+                    expected_amount: 0,
                     balance: 0,
                     contracts: [],
                 });
@@ -355,13 +366,16 @@ module.exports = {
         let contract_ids = Array.from(contract_map.keys());
         if (contract_ids.length > 0) {
             let orders = await sq.models.trade_order.findAll({
-                where: this.unsettled_order_where(contract_ids),
+                where: this.expected_order_where(contract_ids),
             });
             orders.forEach(order => {
                 let contract = contract_map.get(order.tradeContractId);
                 let group = group_map.get(`${contract.companyId}-${contract.is_buy}`);
-                group.order_count += 1;
-                group.order_amount = this.round_money(group.order_amount + this.round_money(order.count * order.unit_price));
+                group.expected_amount = this.round_money(group.expected_amount + this.round_money(order.unit_price * contract.trade_stuff.expect_load));
+                if (!order.running && order.load_date && order.count !== 0) {
+                    group.order_count += 1;
+                    group.order_amount = this.round_money(group.order_amount + this.round_money(order.count * order.unit_price));
+                }
             });
         }
         let settlements = Array.from(group_map.values()).sort((a, b) => {
