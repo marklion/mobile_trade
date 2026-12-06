@@ -64,7 +64,7 @@ module.exports = {
                     if (modules[j].name == _req_module) {
                         if (_is_write) {
                             if (roles[i].is_readonly) {
-                                ret = '只读用户';
+                                ret = '只读用户，缺少写入权限';
                             }
                             else {
                                 ret = '';

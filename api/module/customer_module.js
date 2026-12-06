@@ -5,7 +5,6 @@ const bidding_lib = require('../lib/bidding_lib');
 const db_opt = require('../db_opt');
 const common = require('./common');
 const cash_lib = require('../lib/cash_lib');
-const wx_api_util = require('../lib/wx_api_util');
 const util_lib = require('../lib/util_lib');
 const group_lib = require('../lib/group_lib');
 
@@ -229,63 +228,9 @@ module.exports = {
                     }
                 }
                 let buy_company = await rbac_lib.get_company_by_token(token);
-
-                let stuff = await sq.models.stuff.findByPk(body.stuff_id);
-                if (!stuff) {
-                    throw { err_msg: '货物不存在' };
-                }
-                let sale_company = await stuff.getCompany();
-                if (!sale_company) {
-                    throw { err_msg: '销售公司不存在' };
-                }
-                // 判断是否在黑名单中
-                if (await plan_lib.is_in_blacklist(sale_company.id, body.driver_id, body.main_vehicle_id, body.behind_vehicle_id)) {
-                    throw { err_msg: '创建计划失败，司机或车辆已被列入黑名单' };
-                }
-                let driver = await sq.models.driver.findByPk(body.driver_id);
-                let main_vehicle = await sq.models.vehicle.findByPk(body.main_vehicle_id);
-                let behind_vehicle = await sq.models.vehicle.findByPk(body.behind_vehicle_id);
-                let new_plan_req = {
-                    plan_time: body.plan_time,
-                    comment: body.comment,
-                    use_for: body.use_for,
-                    drop_address: body.drop_address,
-                };
                 let user = await rbac_lib.get_user_by_token(token);
-                let new_plan = await sq.models.plan.create(new_plan_req);
-                if (new_plan && stuff && buy_company && driver && main_vehicle && behind_vehicle && user) {
-                    await new_plan.setStuff(stuff);
-                    await new_plan.setCompany(buy_company);
-                    await new_plan.setDriver(driver);
-                    await new_plan.setMain_vehicle(main_vehicle);
-                    await new_plan.setBehind_vehicle(behind_vehicle);
-                    await new_plan.setRbac_user(user);
-                    await plan_lib.rp_history_create(new_plan, user.name);
-                    new_plan.unit_price = stuff.price;
-                    let contracts = plan_lib.pick_sale_contracts_for_supply(
-                        await plan_lib.get_sale_contracts_for_buyer_and_supply_company(buy_company.id, sale_company.id),
-                        sale_company.id
-                    );
-                    if (contracts.length === 1) {
-                        new_plan.unit_price = await plan_lib.get_contract_effective_unit_price(contracts[0], stuff, new_plan.unit_price);
-                    }
-                    new_plan.status = 0;
-                    new_plan.trans_company_name = body.trans_company_name;
-                    if (bi) {
-                        await new_plan.setBidding_item(bi);
-                        new_plan.unit_price = bi.price;
-                        new_plan.from_bidding = true;
-                    }
-                    await new_plan.save();
-                    plan_lib.mark_dup_info(new_plan.id);
-                    wx_api_util.send_plan_status_msg(await util_lib.get_single_plan_by_id(new_plan.id));
-                    if (stuff.use_for_buy && stuff.auto_confirm_order) {
-                        await plan_lib.confirm_single_plan(new_plan.id, token, true);
-                    }
-                }
-                else {
-                    throw { err_msg: '创建计划失败' };
-                }
+                let new_plan = await plan_lib.create_buy_plan(body, buy_company, user, { bidding_item: bi });
+                await plan_lib.after_buy_plan_created(new_plan, token);
                 return await util_lib.get_single_plan_by_id(new_plan.id);
             },
         },

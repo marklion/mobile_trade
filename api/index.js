@@ -280,6 +280,7 @@ else {
         await module_install(role.id, app, require('./module/tplus_module'));
         await module_install(role.id, app, require('./module/approval_module'));
         await module_install(role.id, app, require('./module/group_module'));
+        await module_install(role.id, app, require('./module/trade_module'));
         let all_modules = await sq.models.rbac_module.findAll();
         for (let index = 0; index < all_modules.length; index++) {
             const element = all_modules[index];
