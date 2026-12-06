@@ -603,7 +603,7 @@ module.exports = {
         },
         driver_finish_trade_order: {
             name: '司机完成贸易订单',
-            description: '司机完成分配给自己的进行中贸易订单',
+            description: '司机上传图片附件并获取定位后，完成分配给自己的进行中贸易订单',
             need_rbac: false,
             is_write: true,
             is_get_api: false,
@@ -611,12 +611,15 @@ module.exports = {
                 open_id: { type: String, have_to: true, mean: '司机open_id', example: 'oq5s-4k1d-4k1d-4k1d' },
                 trade_order_id: { type: Number, have_to: true, mean: '贸易订单ID', example: 1 },
                 count: { type: Number, have_to: true, mean: '装载量', example: 30 },
+                attachment: { type: String, have_to: true, mean: '图片附件', example: '/uploads/order.jpg' },
+                lat: { type: Number, have_to: true, mean: '司机定位纬度', example: 39.9042 },
+                lon: { type: Number, have_to: true, mean: '司机定位经度', example: 116.4074 },
             },
             result: {
                 result: { type: Boolean, mean: '操作结果', example: true },
             },
             func: async function (body, token) {
-                await trade_lib.driver_trade_order_finish(body.open_id, body.trade_order_id, body.count);
+                await trade_lib.driver_trade_order_finish(body.open_id, body.trade_order_id, body.count, body);
                 return { result: true };
             },
         },

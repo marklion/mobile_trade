@@ -186,6 +186,16 @@
             <fui-input label="订单号" borderTop disabled :value="'#' + finish_trade_req.trade_order_id"></fui-input>
             <fui-input required label="实际装载量" type="digit" borderTop placeholder="请输入实际装载量"
                 v-model="finish_trade_req.count"></fui-input>
+            <fui-form-item label="图片附件" required>
+                <fui-upload :key="trade_upload_key" max="1" :sizeType="['compressed']" immediate
+                    :fileList="trade_file_list" :url="upload_url" @success="after_trade_attach_uploaded"
+                    @error="meet_upload_error" @complete="after_trade_upload_action"></fui-upload>
+            </fui-form-item>
+            <fui-form-item label="司机定位">
+                <view class="trade-location">
+                    <text class="trade-location-text">{{ trade_location_text }}</text>
+                </view>
+            </fui-form-item>
         </fui-form>
     </fui-modal>
 
@@ -342,9 +352,13 @@ export default {
             trade_running: true,
             show_finish_trade_order: false,
             finishing_trade_order: false,
+            trade_upload_key: 0,
+            trade_file_list: [],
+            trade_location_text: '确认时自动获取当前位置',
             finish_trade_req: {
                 trade_order_id: 0,
                 count: '',
+                attachment: '',
             },
             company_list: [],
             upload_url: this.$remote_url() + '/api/v1/upload_file',
@@ -730,8 +744,29 @@ export default {
             this.finish_trade_req = {
                 trade_order_id: item.id,
                 count: '',
+                attachment: '',
             };
+            this.trade_file_list = [];
+            this.trade_upload_key += 1;
+            this.trade_location_text = '确认时自动获取当前位置';
             this.show_finish_trade_order = true;
+        },
+        after_trade_attach_uploaded: function (e) {
+            this.finish_trade_req.attachment = e.res.data;
+        },
+        after_trade_upload_action: function (e) {
+            if (e.action == 'delete') {
+                this.finish_trade_req.attachment = '';
+            }
+        },
+        get_trade_location: function () {
+            return new Promise((resolve, reject) => {
+                uni.getLocation({
+                    type: 'gcj02',
+                    success: resolve,
+                    fail: reject,
+                });
+            });
         },
         finish_trade_order: async function (e) {
             if (e.index != 1) {
@@ -758,12 +793,25 @@ export default {
                 });
                 return;
             }
+            if (!this.finish_trade_req.attachment) {
+                uni.showToast({
+                    title: '请上传图片附件',
+                    icon: 'none'
+                });
+                return;
+            }
             this.finishing_trade_order = true;
+            this.trade_location_text = '正在获取当前位置...';
             try {
+                const location = await this.get_trade_location();
+                this.trade_location_text = `已获取：${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`;
                 await this.$send_req('/global/driver_finish_trade_order', {
                     open_id: this.driver_self.open_id,
                     trade_order_id: this.finish_trade_req.trade_order_id,
                     count: count,
+                    attachment: this.finish_trade_req.attachment,
+                    lat: location.latitude,
+                    lon: location.longitude,
                 });
                 this.show_finish_trade_order = false;
                 uni.showToast({
@@ -771,6 +819,15 @@ export default {
                     icon: 'success'
                 });
                 this.refresh_trade_orders();
+            } catch (error) {
+                if (this.trade_location_text == '正在获取当前位置...') {
+                    this.trade_location_text = '获取定位失败，请确认时重试';
+                    uni.showToast({
+                        title: '获取位置失败',
+                        icon: 'none'
+                    });
+                }
+                console.error(error);
             } finally {
                 this.finishing_trade_order = false;
             }

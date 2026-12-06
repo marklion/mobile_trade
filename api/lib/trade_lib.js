@@ -247,9 +247,18 @@ module.exports = {
         });
         return order;
     },
-    trade_order_finish: async function (trade_order_id, count, operator, company) {
+    trade_order_finish: async function (trade_order_id, count, operator, company, finish_info) {
         if (count <= 0) {
             throw { err_msg: '装载量必须大于0' };
+        }
+        if (!finish_info || typeof finish_info.attachment !== 'string' || !finish_info.attachment.trim()) {
+            throw { err_msg: '请上传图片附件' };
+        }
+        if (typeof finish_info.lat !== 'number' || !Number.isFinite(finish_info.lat) || finish_info.lat < -90 || finish_info.lat > 90) {
+            throw { err_msg: '纬度必须是-90到90之间的数字' };
+        }
+        if (typeof finish_info.lon !== 'number' || !Number.isFinite(finish_info.lon) || finish_info.lon < -180 || finish_info.lon > 180) {
+            throw { err_msg: '经度必须是-180到180之间的数字' };
         }
         let order = await this.get_trade_order(trade_order_id, company);
         if (!order) {
@@ -265,9 +274,20 @@ module.exports = {
         await order.createTrade_history_node({
             action: '完成订单',
             timestamp: moment().format('YYYY-MM-DD HH:mm:ss'),
-            operator: operator || '系统'
+            operator: operator || '系统',
+            attachment: finish_info.attachment.trim(),
+            lat: finish_info.lat,
+            lon: finish_info.lon,
         });
         return order;
+    },
+    trade_order_history: async function (trade_order_id, company) {
+        let order = await this.get_trade_order(trade_order_id, company);
+        if (!order) {
+            throw { err_msg: '订单不存在或无权限操作' };
+        }
+        let history_nodes = await order.getTrade_history_nodes({ order: [['id', 'ASC']] });
+        return { history_nodes };
     },
     trade_order_search: async function (search_object, company) {
         let sq = db_opt.get_sq();
@@ -320,7 +340,7 @@ module.exports = {
             total: await driver.countTrade_orders({ where: where, include: include }),
         };
     },
-    driver_trade_order_finish: async function (open_id, trade_order_id, count) {
+    driver_trade_order_finish: async function (open_id, trade_order_id, count, finish_info) {
         let sq = db_opt.get_sq();
         let driver = await sq.models.driver.findOne({ where: { open_id: open_id } });
         if (!driver) {
@@ -330,6 +350,6 @@ module.exports = {
         if (orders.length !== 1) {
             throw { err_msg: '订单不存在或无权限操作' };
         }
-        await this.trade_order_finish(trade_order_id, count, driver.name);
+        await this.trade_order_finish(trade_order_id, count, driver.name, undefined, finish_info);
     },
 };

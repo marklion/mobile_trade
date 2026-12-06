@@ -117,10 +117,19 @@ Cancel Trade Order
     RETURN  ${resp}
 
 Finish Trade Order
-    [Arguments]  ${id}  ${count}  ${token}=${trade_admin_token}  ${exception}=${False}
-    ${req}  Create Dictionary  id=${id}  count=${count}
+    [Arguments]  ${id}  ${count}  ${token}=${trade_admin_token}  ${exception}=${False}  &{finish_info}
+    ${req}  Create Dictionary  id=${id}  count=${count}  attachment=/uploads/trade_order.jpg  lat=${39.9042}  lon=${116.4074}  &{finish_info}
     ${resp}  Req to Server  /trade/trade_order_finish  ${token}  ${req}  exception=${exception}
     RETURN  ${resp}
+
+Get Trade Order History
+    [Arguments]  ${id}  ${token}=${trade_admin_token}  ${exception}=${False}
+    ${req}  Create Dictionary  id=${id}
+    ${resp}  Req to Server  /trade/trade_order_history  ${token}  ${req}  exception=${exception}
+    IF  ${exception}
+        RETURN  ${resp}
+    END
+    RETURN  ${resp}[history_nodes]
 
 Driver Search Trade Order
     [Arguments]  ${open_id}  &{filters}
@@ -129,7 +138,7 @@ Driver Search Trade Order
     RETURN  ${resp}
 
 Driver Finish Trade Order
-    [Arguments]  ${open_id}  ${trade_order_id}  ${count}  ${exception}=${False}
-    ${req}  Create Dictionary  open_id=${open_id}  trade_order_id=${trade_order_id}  count=${count}
+    [Arguments]  ${open_id}  ${trade_order_id}  ${count}  ${exception}=${False}  &{finish_info}
+    ${req}  Create Dictionary  open_id=${open_id}  trade_order_id=${trade_order_id}  count=${count}  attachment=/uploads/driver_trade_order.jpg  lat=${31.2304}  lon=${121.4737}  &{finish_info}
     ${resp}  Req to Server  /global/driver_finish_trade_order  none  ${req}  exception=${exception}
     RETURN  ${resp}

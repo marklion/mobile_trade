@@ -260,19 +260,38 @@ module.exports = {
         },
         trade_order_finish: {
             name: '完成贸易订单',
-            description: '由公司用户完成进行中的贸易订单',
+            description: '由公司用户上传图片附件并指定经纬度，完成进行中的贸易订单',
             is_write: true,
             is_get_api: false,
             params: {
                 id: { type: Number, have_to: true, mean: '订单ID', example: 1 },
                 count: { type: Number, have_to: true, mean: '装载量', example: 30 },
+                attachment: { type: String, have_to: true, mean: '图片附件', example: '/uploads/order.jpg' },
+                lat: { type: Number, have_to: true, mean: '纬度', example: 39.9042 },
+                lon: { type: Number, have_to: true, mean: '经度', example: 116.4074 },
             },
             result: common_resp,
             func: async function (body, token) {
                 let company = await rbac_lib.get_company_by_token(token);
                 let user = await rbac_lib.get_user_by_token(token);
-                await trade_lib.trade_order_finish(body.id, body.count, user.name, company);
+                await trade_lib.trade_order_finish(body.id, body.count, user.name, company, body);
                 return { result: true };
+            },
+        },
+        trade_order_history: {
+            name: '获取贸易订单历史节点',
+            description: '按时间顺序查询本公司指定贸易订单的历史节点',
+            is_write: false,
+            is_get_api: false,
+            params: {
+                id: { type: Number, have_to: true, mean: '订单ID', example: 1 },
+            },
+            result: {
+                history_nodes: { type: Array, mean: '历史节点列表', explain: api_param_result_define.trade_history_node },
+            },
+            func: async function (body, token) {
+                let company = await rbac_lib.get_company_by_token(token);
+                return await trade_lib.trade_order_history(body.id, company);
             },
         },
         trade_order_search: {

@@ -162,6 +162,15 @@ module.exports = {
         id_card: { type: String, mean: '司机身份证', example: '1234567890' },
         open_id: { type: String, mean: '微信open_id', example: 'open_id' },
     },
+    trade_history_node: {
+        id: { type: Number, mean: '历史节点ID', example: 1 },
+        action: { type: String, mean: '操作名称', example: '创建订单' },
+        timestamp: { type: String, mean: '操作时间', example: '2026-01-01 12:00:00' },
+        operator: { type: String, mean: '操作人', example: '张三' },
+        attachment: { type: String, mean: '完成订单图片附件', example: '/uploads/order.jpg' },
+        lat: { type: Number, mean: '完成订单纬度', example: 39.9042 },
+        lon: { type: Number, mean: '完成订单经度', example: 116.4074 },
+    },
     trade_order_detail: {
         id: { type: Number, mean: '订单ID', example: 1 },
         unit_price: { type: Number, mean: '单价', example: 100 },

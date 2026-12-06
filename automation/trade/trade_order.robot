@@ -91,6 +91,13 @@ Finish Trade Order As Company User
     Should Not Be True  ${orders}[0][running]
     Should Be Equal As Numbers  ${orders}[0][count]  32.5
     Should Not Be Empty  ${orders}[0][load_date]
+    ${history}  Get Trade Order History  ${order}[id]
+    Length Should Be  ${history}  2
+    Should Be Equal  ${history}[0][action]  创建订单
+    Should Be Equal  ${history}[1][action]  完成订单
+    Should Be Equal  ${history}[1][attachment]  /uploads/trade_order.jpg
+    Should Be Equal As Numbers  ${history}[1][lat]  39.9042
+    Should Be Equal As Numbers  ${history}[1][lon]  116.4074
     ${error}  Finish Trade Order  ${order}[id]  ${30}  exception=${True}
     Should Contain  ${error}  订单已结束
 
@@ -110,6 +117,26 @@ Driver Query And Finish Own Trade Order
     ${finished_orders}  Driver Search Trade Order  trade_order_open_id_a  running=${False}
     Length Should Be  ${finished_orders}  1
     Should Be Equal As Numbers  ${finished_orders}[0][count]  31.5
+    ${history}  Get Trade Order History  ${own_order}[id]
+    Length Should Be  ${history}  2
+    Should Be Equal  ${history}[1][attachment]  /uploads/driver_trade_order.jpg
+    Should Be Equal As Numbers  ${history}[1][lat]  31.2304
+    Should Be Equal As Numbers  ${history}[1][lon]  121.4737
+
+Require Attachment And Location When Finishing Trade Order
+    ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
+    ${order}  Create Trade Order  ${first_contract}  ${trade_main_vehicle_a_id}  ${trade_behind_vehicle_a_id}  ${trade_driver_a_id}
+    ${empty_attachment_error}  Finish Trade Order  ${order}[id]  ${30}  exception=${True}  attachment=${EMPTY}
+    Should Contain  ${empty_attachment_error}  请上传图片附件
+    ${invalid_lat_error}  Finish Trade Order  ${order}[id]  ${30}  exception=${True}  lat=${91}
+    Should Contain  ${invalid_lat_error}  纬度
+    ${invalid_lon_error}  Finish Trade Order  ${order}[id]  ${30}  exception=${True}  lon=${181}
+    Should Contain  ${invalid_lon_error}  经度
+    ${missing_location_req}  Create Dictionary  id=${order}[id]  count=${30}  attachment=/uploads/trade_order.jpg
+    ${missing_location_error}  Req to Server  /trade/trade_order_finish  ${trade_admin_token}  ${missing_location_req}  exception=${True}
+    Should Contain  ${missing_location_error}  lat param missed
+    ${orders}  Search Trade Order  running=${True}
+    Length Should Be  ${orders}  1
 
 Isolate Trade Orders Between Companies
     ${first_contract}  ${second_contract}  ${other_contract}  Prepare Trade Order Contracts
@@ -120,6 +147,8 @@ Isolate Trade Orders Between Companies
     Should Contain  ${cancel_error}  无权限
     ${finish_error}  Finish Trade Order  ${order}[id]  ${30}  token=${trade_other_admin_token}  exception=${True}
     Should Contain  ${finish_error}  无权限
+    ${history_error}  Get Trade Order History  ${order}[id]  token=${trade_other_admin_token}  exception=${True}
+    Should Contain  ${history_error}  无权限
     ${other_orders}  Search Trade Order  ${trade_other_admin_token}
     Length Should Be  ${other_orders}  0
     ${own_orders}  Search Trade Order
@@ -137,8 +166,11 @@ Enforce Trade Order RBAC
     Add Module To User  ${trade_admin_token}  19912001003  trade  ${True}
     ${orders}  Search Trade Order  ${user_token}
     Length Should Be  ${orders}  1
+    ${history_req}  Create Dictionary  id=${order}[id]
+    ${history}  Req to Server  /trade/trade_order_history  ${user_token}  ${history_req}
+    Length Should Be  ${history}[history_nodes]  1
     No Permission Req to Server  /trade/trade_order_create  ${user_token}  ${create_req}
     ${cancel_req}  Create Dictionary  id=${order}[id]
     No Permission Req to Server  /trade/trade_order_cancel  ${user_token}  ${cancel_req}
-    ${finish_req}  Create Dictionary  id=${order}[id]  count=${30}
+    ${finish_req}  Create Dictionary  id=${order}[id]  count=${30}  attachment=/uploads/trade_order.jpg  lat=${39.9042}  lon=${116.4074}
     No Permission Req to Server  /trade/trade_order_finish  ${user_token}  ${finish_req}

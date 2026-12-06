@@ -61,13 +61,11 @@
             <el-table-column label="完成时间" width="165" align="center">
               <template #default="scope">{{ scope.row.load_date || '-' }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="180" fixed="right" align="center">
+            <el-table-column label="操作" width="250" fixed="right" align="center">
               <template #default="scope">
-                <template v-if="scope.row.running">
-                  <el-button type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
-                  <el-button type="danger" size="mini" @click="cancel_order(scope.row)">取消</el-button>
-                </template>
-                <span v-else>-</span>
+                <el-button v-if="scope.row.running" type="success" size="mini" @click="open_finish(scope.row)">完成</el-button>
+                <el-button v-if="scope.row.running" type="danger" size="mini" @click="cancel_order(scope.row)">取消</el-button>
+                <el-button type="text" size="mini" @click="open_history(scope.row)">历史</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -116,7 +114,7 @@
         <el-button type="primary" :loading="creating" @click="create_order">确定</el-button>
       </template>
     </el-dialog>
-    <el-dialog title="完成贸易订单" :visible.sync="show_finish_dialog" width="460px" :close-on-click-modal="false">
+    <el-dialog title="完成贸易订单" :visible.sync="show_finish_dialog" width="560px" :close-on-click-modal="false">
       <el-form ref="finish_form" :model="finish_form" :rules="finish_rules" label-width="100px">
         <el-form-item label="订单ID">
           <span>#{{ finish_form.id }}</span>
@@ -124,11 +122,37 @@
         <el-form-item label="实际装载量" prop="count">
           <el-input-number v-model="finish_form.count" :min="0" :precision="3" :step="1" controls-position="right" style="width: 100%;" />
         </el-form-item>
+        <el-form-item label="图片附件" prop="attachment">
+          <el-upload ref="finish_upload" :action="$make_file_url()" accept="image/*" list-type="picture-card" :limit="1" :on-success="finish_attachment_uploaded" :on-remove="finish_attachment_removed" :on-exceed="finish_attachment_exceed">
+            <i class="el-icon-plus" />
+          </el-upload>
+        </el-form-item>
+        <el-form-item label="纬度" prop="lat">
+          <el-input-number v-model="finish_form.lat" :min="-90" :max="90" :precision="6" :step="0.000001" controls-position="right" placeholder="请输入纬度" style="width: 100%;" />
+        </el-form-item>
+        <el-form-item label="经度" prop="lon">
+          <el-input-number v-model="finish_form.lon" :min="-180" :max="180" :precision="6" :step="0.000001" controls-position="right" placeholder="请输入经度" style="width: 100%;" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="show_finish_dialog = false">取消</el-button>
         <el-button type="primary" :loading="finishing" @click="finish_order">确定</el-button>
       </template>
+    </el-dialog>
+    <el-dialog :title="`贸易订单 #${history_order_id} 历史节点`" :visible.sync="show_history_dialog" width="600px">
+      <div v-loading="history_loading" class="history-content">
+        <el-timeline v-if="history_nodes.length > 0">
+          <el-timeline-item v-for="node in history_nodes" :key="node.id" :timestamp="node.timestamp" placement="top">
+            <div class="history-title">
+              <span>{{ node.action }}</span>
+              <span class="secondary-text">操作人：{{ node.operator || '-' }}</span>
+            </div>
+            <div v-if="node.lat !== null && node.lat !== undefined" class="history-location">定位：{{ node.lat }}, {{ node.lon }}</div>
+            <el-image v-if="node.attachment" class="history-attachment" :src="node.attachment" :preview-src-list="[node.attachment]" fit="cover" />
+          </el-timeline-item>
+        </el-timeline>
+        <div v-else-if="!history_loading" class="secondary-text history-empty">暂无历史节点</div>
+      </div>
     </el-dialog>
   </el-container>
 </template>
@@ -169,6 +193,10 @@ export default {
             },
             show_create_dialog: false,
             show_finish_dialog: false,
+            show_history_dialog: false,
+            history_order_id: null,
+            history_nodes: [],
+            history_loading: false,
             creating: false,
             finishing: false,
             create_form_version: 0,
@@ -196,13 +224,19 @@ export default {
             },
             finish_form: {
                 id: null,
-                count: 0
+                count: 0,
+                attachment: '',
+                lat: null,
+                lon: null
             },
             finish_rules: {
                 count: [
                     { required: true, type: 'number', message: '请输入实际装载量', trigger: 'change' },
                     { validator: validate_count, trigger: 'change' }
-                ]
+                ],
+                attachment: [{ required: true, message: '请上传图片附件', trigger: 'change' }],
+                lat: [{ required: true, type: 'number', min: -90, max: 90, message: '请输入-90到90之间的纬度', trigger: 'change' }],
+                lon: [{ required: true, type: 'number', min: -180, max: 180, message: '请输入-180到180之间的经度', trigger: 'change' }]
             }
         }
     },
@@ -353,14 +387,31 @@ export default {
         open_finish: function(row) {
             this.finish_form = {
                 id: row.id,
-                count: 0
+                count: 0,
+                attachment: '',
+                lat: null,
+                lon: null
             }
             this.show_finish_dialog = true
             this.$nextTick(() => {
                 if (this.$refs.finish_form) {
                     this.$refs.finish_form.clearValidate()
                 }
+                if (this.$refs.finish_upload) {
+                    this.$refs.finish_upload.clearFiles()
+                }
             })
+        },
+        finish_attachment_uploaded: function(response) {
+            this.finish_form.attachment = response
+            this.$refs.finish_form.validateField('attachment')
+        },
+        finish_attachment_removed: function() {
+            this.finish_form.attachment = ''
+            this.$refs.finish_form.validateField('attachment')
+        },
+        finish_attachment_exceed: function() {
+            this.$message.warning('只能上传一张图片，请先删除已上传图片')
         },
         finish_order: function() {
             this.$refs.finish_form.validate(async valid => {
@@ -371,7 +422,10 @@ export default {
                 try {
                     await this.$send_req('/trade/trade_order_finish', {
                         id: this.finish_form.id,
-                        count: this.finish_form.count
+                        count: this.finish_form.count,
+                        attachment: this.finish_form.attachment,
+                        lat: this.finish_form.lat,
+                        lon: this.finish_form.lon
                     })
                     this.$message.success('贸易订单已完成')
                     this.show_finish_dialog = false
@@ -382,6 +436,20 @@ export default {
                     this.finishing = false
                 }
             })
+        },
+        open_history: async function(row) {
+            this.history_order_id = row.id
+            this.history_nodes = []
+            this.show_history_dialog = true
+            this.history_loading = true
+            try {
+                const resp = await this.$send_req('/trade/trade_order_history', { id: row.id })
+                this.history_nodes = resp.history_nodes
+            } catch (error) {
+                console.error(error)
+            } finally {
+                this.history_loading = false
+            }
         },
         cancel_order: async function(row) {
             try {
@@ -421,5 +489,31 @@ export default {
 
 .secondary-text {
     color: #909399;
+}
+
+.history-content {
+    min-height: 120px;
+}
+
+.history-title {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.history-location {
+    margin-bottom: 8px;
+    color: #606266;
+}
+
+.history-attachment {
+    display: block;
+    width: 120px;
+    height: 120px;
+}
+
+.history-empty {
+    padding: 40px 0;
+    text-align: center;
 }
 </style>

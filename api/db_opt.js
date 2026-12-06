@@ -654,6 +654,9 @@ let db_opt = {
             action: { type: DataTypes.STRING, allowNull: true },
             timestamp: { type: DataTypes.STRING, allowNull: true },
             operator: { type: DataTypes.STRING, allowNull: true },
+            attachment: { type: DataTypes.STRING, allowNull: true },
+            lat: { type: DataTypes.DOUBLE, allowNull: true },
+            lon: { type: DataTypes.DOUBLE, allowNull: true },
         },
         trade_cash_node:{
             id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
