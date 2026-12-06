@@ -37,6 +37,9 @@
             <view class="tab-item" :class="{ active: cur_page === 1 }" @click="sectionChange(1)">
                 <text class="tab-text">历史磅单</text>
             </view>
+            <view class="tab-item" :class="{ active: cur_page === 2 }" @click="sectionChange(2)">
+                <text class="tab-text">贸易订单</text>
+            </view>
         </view>
 
         <view class="body" v-if="cur_page == 0">
@@ -114,6 +117,53 @@
                 </view>
             </list-show>
         </view>
+
+        <view class="body" v-if="cur_page == 2">
+            <view class="trade-filter">
+                <view class="trade-filter-item" :class="{ active: trade_running }" @click="change_trade_status(true)">
+                    <text class="trade-filter-text">进行中</text>
+                </view>
+                <view class="trade-filter-item" :class="{ active: !trade_running }" @click="change_trade_status(false)">
+                    <text class="trade-filter-text">已结束</text>
+                </view>
+            </view>
+            <list-show ref="trade_order" :key="'trade-order-' + trade_running" v-model="trade_orders"
+                :fetch_function="get_trade_orders" height="60vh" :fetch_params="[driver_self.open_id, trade_running]">
+                <view class="plan-card trade-card" v-for="item in trade_orders" :key="item.id">
+                    <view class="plan-plates">
+                        <text class="plate-tag">{{ item.main_vehicle.plate }}</text>
+                        <text class="plate-tag" v-if="item.behind_vehicle.plate">{{ item.behind_vehicle.plate }}</text>
+                        <view class="trade-status"
+                            :class="{ running: item.running, done: !item.running && item.load_date, cancel: !item.running && !item.load_date }">
+                            <text class="trade-status-text">{{ trade_status_text(item) }}</text>
+                        </view>
+                    </view>
+                    <view class="plan-titles">
+                        <view class="trade-title-row">
+                            <text class="plan-stuff">{{ item.contract.stuff.name }}</text>
+                            <text class="trade-type" :class="{ buy: item.contract.is_buy }">
+                                {{ item.contract.is_buy ? '采购' : '销售' }}
+                            </text>
+                        </view>
+                        <text class="plan-yard">{{ item.contract.company.name }}</text>
+                    </view>
+                    <view class="plan-stats">
+                        <view class="plan-stat">
+                            <text class="plan-stat-label">装载量</text>
+                            <text class="plan-stat-value trade-number">{{ item.load_date ? format_trade_number(item.count) : '-' }}</text>
+                        </view>
+                    </view>
+                    <view class="trade-detail" v-if="item.load_date">
+                        <text class="trade-detail-text">完成时间 {{ item.load_date }}</text>
+                    </view>
+                    <view class="plan-actions" v-if="item.running">
+                        <view class="plan-btn c-green" @click="prepare_finish_trade_order(item)">
+                            <text class="plan-btn-text">完成订单</text>
+                        </view>
+                    </view>
+                </view>
+            </list-show>
+        </view>
     </view>
 
     <view class="bottom-bar" v-if="show_bottom_actions">
@@ -127,6 +177,15 @@
         <fui-form ref="phone_login" top="100">
             <fui-input required label="手机号" borderTop placeholder="请输入手机号" v-model="phone_login_req.phone"></fui-input>
             <fui-input required password label="密码" borderTop placeholder="请输入密码" v-model="phone_login_req.password"></fui-input>
+        </fui-form>
+    </fui-modal>
+
+    <fui-modal width="600" title="完成贸易订单" :show="show_finish_trade_order" v-if="show_finish_trade_order"
+        @click="finish_trade_order">
+        <fui-form ref="finish_trade_form" top="100">
+            <fui-input label="订单号" borderTop disabled :value="'#' + finish_trade_req.trade_order_id"></fui-input>
+            <fui-input required label="实际装载量" type="digit" borderTop placeholder="请输入实际装载量"
+                v-model="finish_trade_req.count"></fui-input>
         </fui-form>
     </fui-modal>
 
@@ -277,8 +336,16 @@ export default {
             begin_date: '',
             end_date: '',
             all_ticket: [],
-            sub_pages: ['当前承运', '历史磅单'],
+            sub_pages: ['当前承运', '历史磅单', '贸易订单'],
             cur_page: 0,
+            trade_orders: [],
+            trade_running: true,
+            show_finish_trade_order: false,
+            finishing_trade_order: false,
+            finish_trade_req: {
+                trade_order_id: 0,
+                count: '',
+            },
             company_list: [],
             upload_url: this.$remote_url() + '/api/v1/upload_file',
             fileList: [],
@@ -592,6 +659,9 @@ export default {
                 this.is_online = true;
                 this.$nextTick(() => {
                     this.$refs.plan.refresh();
+                    if (this.$refs.trade_order) {
+                        this.$refs.trade_order.refresh();
+                    }
                 });
             }
             this.phone_login_show = false;
@@ -618,6 +688,92 @@ export default {
         },
         sectionChange(index) {
             this.cur_page = index;
+            if (index === 2) {
+                this.refresh_trade_orders();
+            }
+        },
+        change_trade_status: function (running) {
+            if (this.trade_running === running) {
+                return;
+            }
+            this.trade_running = running;
+            this.refresh_trade_orders();
+        },
+        refresh_trade_orders: function () {
+            this.$nextTick(() => {
+                if (this.$refs.trade_order) {
+                    this.$refs.trade_order.refresh();
+                }
+            });
+        },
+        get_trade_orders: async function (pageNo, [open_id, running]) {
+            if (!open_id) {
+                return [];
+            }
+            let res = await this.$send_req('/global/driver_get_trade_order', {
+                pageNo: pageNo,
+                open_id: open_id,
+                running: running,
+            });
+            return res.orders;
+        },
+        format_trade_number: function (value) {
+            return Number(value || 0).toFixed(2);
+        },
+        trade_status_text: function (item) {
+            if (item.running) {
+                return '进行中';
+            }
+            return item.load_date ? '已完成' : '已取消';
+        },
+        prepare_finish_trade_order: function (item) {
+            this.finish_trade_req = {
+                trade_order_id: item.id,
+                count: '',
+            };
+            this.show_finish_trade_order = true;
+        },
+        finish_trade_order: async function (e) {
+            if (e.index != 1) {
+                this.show_finish_trade_order = false;
+                return;
+            }
+            if (this.finishing_trade_order) {
+                return;
+            }
+            let rules = [{
+                name: 'count',
+                rule: ['required', 'isAmount'],
+                msg: ['请输入实际装载量', '请输入正确的装载量']
+            }];
+            let val_ret = await this.$refs.finish_trade_form.validator(this.finish_trade_req, rules);
+            if (!val_ret.isPassed) {
+                return;
+            }
+            const count = parseFloat(this.finish_trade_req.count);
+            if (!(count > 0)) {
+                uni.showToast({
+                    title: '实际装载量必须大于0',
+                    icon: 'none'
+                });
+                return;
+            }
+            this.finishing_trade_order = true;
+            try {
+                await this.$send_req('/global/driver_finish_trade_order', {
+                    open_id: this.driver_self.open_id,
+                    trade_order_id: this.finish_trade_req.trade_order_id,
+                    count: count,
+                });
+                this.show_finish_trade_order = false;
+                uni.showToast({
+                    title: '贸易订单已完成',
+                    icon: 'success'
+                });
+                this.refresh_trade_orders();
+            } finally {
+                this.finishing_trade_order = false;
+            }
         },
         get_company4select: async function (pageNo, [focus_plan, open_id]) {
             if (focus_plan.id <= 0) {
@@ -937,6 +1093,9 @@ export default {
                     this.is_online = true;
                     this.$nextTick(() => {
                         this.$refs.plan.refresh();
+                        if (this.$refs.trade_order) {
+                            this.$refs.trade_order.refresh();
+                        }
                     });
                 }
             }
@@ -979,6 +1138,9 @@ export default {
         this.driver_login();
         if (this.$refs.ticket) {
             this.$refs.ticket.refresh();
+        }
+        if (this.$refs.trade_order) {
+            this.$refs.trade_order.refresh();
         }
         uni.stopPullDownRefresh();
     },
@@ -1384,6 +1546,101 @@ export default {
 .ticket-unit {
     font-size: 20rpx;
     color: #9AA3B8;
+}
+
+.trade-filter {
+    display: flex;
+    flex-direction: row;
+    gap: 12rpx;
+    padding: 8rpx;
+    margin-bottom: 14rpx;
+    border-radius: 16rpx;
+    background: #F1F4FA;
+}
+.trade-filter-item {
+    flex: 1;
+    height: 64rpx;
+    border-radius: 12rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.trade-filter-item.active {
+    background: #FFFFFF;
+    box-shadow: 0 4rpx 12rpx rgba(40, 58, 120, 0.08);
+}
+.trade-filter-text {
+    font-size: 26rpx;
+    color: #6B7280;
+    font-weight: 600;
+}
+.trade-filter-item.active .trade-filter-text {
+    color: #2F3FCF;
+}
+.trade-status {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 6rpx 14rpx;
+    border-radius: 999rpx;
+}
+.trade-status.running {
+    background: rgba(255, 138, 43, 0.12);
+}
+.trade-status.done {
+    background: rgba(45, 190, 108, 0.12);
+}
+.trade-status.cancel {
+    background: rgba(138, 148, 166, 0.12);
+}
+.trade-status-text {
+    font-size: 22rpx;
+    font-weight: 700;
+}
+.trade-status.running .trade-status-text {
+    color: #FF8A2B;
+}
+.trade-status.done .trade-status-text {
+    color: #1FA85A;
+}
+.trade-status.cancel .trade-status-text {
+    color: #6B7280;
+}
+.trade-title-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12rpx;
+}
+.trade-title-row .plan-stuff {
+    flex: 1;
+    min-width: 0;
+}
+.trade-type {
+    flex-shrink: 0;
+    padding: 4rpx 12rpx;
+    border-radius: 999rpx;
+    background: rgba(45, 190, 108, 0.12);
+    color: #1FA85A;
+    font-size: 20rpx;
+    font-weight: 700;
+}
+.trade-type.buy {
+    background: rgba(255, 138, 43, 0.12);
+    color: #FF8A2B;
+}
+.trade-number {
+    font-size: 26rpx;
+}
+.trade-detail {
+    margin-top: 14rpx;
+    display: flex;
+    flex-direction: column;
+    gap: 6rpx;
+}
+.trade-detail-text {
+    font-size: 20rpx;
+    color: #6B7280;
+    line-height: 1.4;
 }
 
 .image-viewer-container {
