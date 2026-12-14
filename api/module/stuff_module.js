@@ -117,6 +117,7 @@ module.exports = {
             is_write: true,
             is_get_api: false,
             params: {
+                id: { type: Number, have_to: false, mean: '货物ID，修改时必传', example: 1 },
                 name: { type: String, have_to: true, mean: '货物名称', example: '货物名称' },
                 comment: { type: String, have_to: false, mean: '备注', example: '备注' },
                 expect_count: { type: Number, have_to: false, mean: '预期数量', example: 1 },
@@ -146,7 +147,7 @@ module.exports = {
             },
             func: async function (body, token) {
                 let company = await resolve_stuff_scope_company(token, body.stat_context_company_id, true);
-                return await plan_lib.fetch_stuff(body.name, body.comment, company, body.expect_count, body.use_for_buy, body.close_time, body.delay_days, body.concern_fapiao, body.stuff_code, body.close_today, body.auto_confirm_order);
+                return await plan_lib.fetch_stuff(body.name, body.comment, company, body.expect_count, body.use_for_buy, body.close_time, body.delay_days, body.concern_fapiao, body.stuff_code, body.close_today, body.auto_confirm_order, body.id);
             }
         },
         get_all: {

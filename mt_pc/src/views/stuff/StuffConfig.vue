@@ -1053,6 +1053,7 @@ export default {
                 item.delay_days = 0;
             }
             this.stuff_ready_fetch = {
+                id: item.id,
                 name: item.name,
                 comment: item.comment,
                 expect_count: item.expect_count,
@@ -1080,6 +1081,9 @@ export default {
                         this.stuff_ready_fetch.close_time = moment(this.stuff_ready_fetch.close_time).format('HH:mm');
                     }
                     const req = { ...this.stuff_ready_fetch };
+                    if (!this.is_update) {
+                        delete req.id;
+                    }
                     if (this.show_stat_scope_selector && this.globalStatContextCompanyId != null) {
                         req.stat_context_company_id = this.globalStatContextCompanyId;
                     }
