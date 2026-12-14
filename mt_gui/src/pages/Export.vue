@@ -233,6 +233,10 @@
                         <text class="block-en">FIELD · CHECK</text>
                     </view>
                 </view>
+                <view class="control-deck">
+                    <data-filter filter_name="物料" :get_func="get_stuff" search_key="name"
+                        tag_color="primary" v-model="fc_stuff_filter"></data-filter>
+                </view>
                 <view class="tile-grid single">
                     <view class="tile-cell">
                         <view class="tile tile-green wide" @click="export_fc_contents">
@@ -329,6 +333,10 @@ export default {
                 name: '',
             },
             ticket_stuff_filter: {
+                id: undefined,
+                name: '',
+            },
+            fc_stuff_filter: {
                 id: undefined,
                 name: '',
             },
@@ -626,6 +634,7 @@ export default {
                 await this.$send_req('/sc/export_fc_table', {
                     start_time: this.begin_date,
                     end_time: this.end_date,
+                    stuff_id: this.fc_stuff_filter.id,
                 });
                 this.go_records_and_refresh();
             } catch (error) {
