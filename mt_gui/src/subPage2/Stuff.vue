@@ -1266,6 +1266,7 @@ export default {
                 item.delay_days = 0;
             }
             this.stuff_ready_fetch = {
+                id: item.id,
                 name: item.name,
                 comment: item.comment,
                 expect_count: item.expect_count,
@@ -1304,7 +1305,11 @@ export default {
                 if (this.stuff_ready_fetch.delay_days) {
                     this.stuff_ready_fetch.delay_days = parseInt(this.stuff_ready_fetch.delay_days)
                 }
-                await this.$send_req('/stuff/fetch', this.make_scope_req(this.stuff_ready_fetch));
+                const req = { ...this.stuff_ready_fetch };
+                if (!this.is_update) {
+                    delete req.id;
+                }
+                await this.$send_req('/stuff/fetch', this.make_scope_req(req));
                 uni.startPullDownRefresh();
             }
             this.show_stuff_fetch = false;

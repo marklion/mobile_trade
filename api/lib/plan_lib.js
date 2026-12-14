@@ -182,7 +182,7 @@ module.exports = {
         let driver_found = await sq.models.driver.findOrCreate({ where: { phone: _phone }, defaults: { name: _name, id_card: _id_card } });
         return driver_found[0];
     },
-    fetch_stuff: async function (_name, _comment, _company, _expect_count, use_for_buy, close_time, delay_days, concern_fapiao, stuff_code, close_today, auto_confirm_order) {
+    fetch_stuff: async function (_name, _comment, _company, _expect_count, use_for_buy, close_time, delay_days, concern_fapiao, stuff_code, close_today, auto_confirm_order, stuff_id) {
         let sq = db_opt.get_sq();
         if (use_for_buy == undefined) {
             use_for_buy = false;
@@ -192,13 +192,18 @@ module.exports = {
         } else if (auto_confirm_order == undefined) {
             auto_confirm_order = false;
         }
-        let stuff_found = await _company.getStuff({ where: { name: _name, use_for_buy: use_for_buy } });
-        if (stuff_found.length != 1) {
-            stuff_found = await sq.models.stuff.create({ name: _name, comment: _comment, expect_count: _expect_count, use_for_buy: use_for_buy });
-            await _company.addStuff(stuff_found);
+        let stuff_found = [];
+        if (stuff_id !== undefined) {
+            stuff_found = await _company.getStuff({ where: { id: stuff_id } });
+        } else {
+            stuff_found = await _company.getStuff({ where: { name: _name, use_for_buy: use_for_buy } });
+            if (stuff_found.length != 1) {
+                stuff_found = await sq.models.stuff.create({ name: _name, comment: _comment, expect_count: _expect_count, use_for_buy: use_for_buy });
+                await _company.addStuff(stuff_found);
+            }
+            stuff_found = await _company.getStuff({ where: { name: _name, use_for_buy: use_for_buy } });
         }
         let ret = {};
-        stuff_found = await _company.getStuff({ where: { name: _name, use_for_buy: use_for_buy } });
         if (stuff_found.length == 1) {
             stuff_found[0].comment = _comment;
             stuff_found[0].expect_count = _expect_count;

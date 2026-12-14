@@ -20,6 +20,19 @@ Stuff For Sold Operation
     Length Should Be  ${stuffs_found}  1
     Should Be Equal As Strings  ${stuffs_found[0]}[name]  st1
 
+Update Stuff Purchase Flag Without Creating New Stuff
+    [Teardown]  Stuff Reset
+    ${stuff}  Add A Stuff To Sale  purchase_flag_stuff  before_update
+    ${req}  Create Dictionary  id=${stuff}[id]  name=${stuff}[name]  comment=after_update
+    ...  expect_count=${22}  use_for_buy=${True}  auto_confirm_order=${True}
+    ${updated}  Req to Server  /stuff/fetch  ${sc_admin_token}  ${req}
+    Should Be Equal  ${updated}[id]  ${stuff}[id]
+    Should Be Equal  ${updated}[use_for_buy]  ${True}
+    Should Be Equal  ${updated}[auto_confirm_order]  ${True}
+    @{stuffs_found}  Req Get to Server  /stuff/get_all  ${sc_admin_token}  stuff
+    Length Should Be  ${stuffs_found}  1
+    Should Be Equal  ${stuffs_found[0]}[id]  ${stuff}[id]
+
 Contract Maintain
     [Teardown]  Contract Reset
     Add A Company As Customer  ${buy_company1}[id]
