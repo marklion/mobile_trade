@@ -636,6 +636,10 @@ module.exports = {
             one.expired = this.contractOutOfDate(one.end_time);
             one.contract_stuff_prices = price_map.get(one.id) || [];
             one.contract_stuff_schemes = scheme_map.get(one.id) || [];
+            if (one.saleCompanyId == owner_company_id)
+            {
+                one.company.name = one.company.name + ' (统一签)';
+            }
             return one;
         });
         return { rows: plain_rows, count: count };
