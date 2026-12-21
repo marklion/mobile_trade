@@ -65,7 +65,11 @@
                 @do_export="export_charge"></export-date>
         </vue-cell>
         <vue-cell class="cell_show" width="4of12" v-if="$hasPermission('sale_management')">
-            <export-date export_name="现场检查表" @do_export="export_fc"></export-date>
+            <export-date
+                need_stuff
+                export_name="现场检查表"
+                :external_scope_id="scope_selector_enabled ? globalStatContextCompanyId : null"
+                @do_export="export_fc"></export-date>
         </vue-cell>
         <vue-cell class="cell_show" width="4of12" v-if="$hasPermission('sale_management')">
             <export-date export_name="销售汇总表" @do_export="export_sale_summary"></export-date>
@@ -438,6 +442,7 @@ export default {
                 await this.$send_req('/sc/export_fc_table', this.with_stat_context({
                     start_time: filter.start_time,
                     end_time: filter.end_time,
+                    stuff_id: filter.stuff_id,
                 }, this.globalStatContextCompanyId));
                 this.show_export_success();
             } catch (error) {
