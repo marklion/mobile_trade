@@ -350,6 +350,7 @@ module.exports = {
                 customer_id: { type: Number, have_to: true, mean: '客户ID', example: 1 },
                 supply_company_id: { type: Number, have_to: false, mean: '供货/卖方公司ID（订单物料归属公司）', example: 1 },
                 stat_context_company_id: { type: Number, have_to: false, mean: '集团场景操作主体公司id', example: 1 },
+                stuff_id: {type: Number, have_to:false, mean:'物料id', example:1}
             },
             result: common.contract_res_detail_define,
             func: async function (body, token) {
@@ -380,7 +381,7 @@ module.exports = {
                     supply_company_id,
                     true
                 );
-                contracts = await plan_lib.pick_sale_contracts_for_supply(contracts, supply_company_id);
+                contracts = await plan_lib.pick_sale_contracts_for_supply(contracts, supply_company_id,body.stuff_id);
                 if (contracts.length != 1) {
                     throw { err_msg: "合同不存在" }
                 }

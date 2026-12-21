@@ -1637,7 +1637,8 @@ module.exports = {
     plan_undo_cost: async function (plan) {
         let contracts = await this.pick_sale_contracts_for_supply(
             await this.get_sale_contracts_for_buyer_and_supply_company(plan.company.id, plan.stuff.company.id),
-            plan.stuff.company.id
+            plan.stuff.company.id,
+            plan.stuffId,
         );
         if (contracts.length == 1) {
             let contract = contracts[0];
@@ -2078,7 +2079,8 @@ module.exports = {
                 false,
                 transaction
             ),
-            plan.stuff.company.id
+            plan.stuff.company.id,
+            plan.stuffId,
         );
         let cur_balance = 0;
         if (contracts.length == 1) {
