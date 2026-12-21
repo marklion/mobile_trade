@@ -48,7 +48,7 @@ async function contracts_containing_stuff(buy_company_id, stuff) {
     if (!factory) {
         return [];
     }
-    const contracts = plan_lib.pick_sale_contracts_for_supply(
+    const contracts = await plan_lib.pick_sale_contracts_for_supply(
         await plan_lib.get_sale_contracts_for_buyer_and_supply_company(buy_company_id, factory.id),
         factory.id
     );

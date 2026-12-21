@@ -380,7 +380,7 @@ module.exports = {
                     supply_company_id,
                     true
                 );
-                contracts = plan_lib.pick_sale_contracts_for_supply(contracts, supply_company_id);
+                contracts = await plan_lib.pick_sale_contracts_for_supply(contracts, supply_company_id);
                 if (contracts.length != 1) {
                     throw { err_msg: "合同不存在" }
                 }

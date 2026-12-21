@@ -148,7 +148,7 @@ module.exports = {
         await new_plan.setRbac_user(user, query_options);
         await this.rp_history_create(new_plan, user.name, query_options);
         new_plan.unit_price = stuff.price;
-        const contracts = this.pick_sale_contracts_for_supply(
+        const contracts = await this.pick_sale_contracts_for_supply(
             await this.get_sale_contracts_for_buyer_and_supply_company(buy_company.id, sale_company.id, false, transaction),
             sale_company.id
         );
@@ -412,7 +412,7 @@ module.exports = {
         }
         return await sq.models.contract.findAll(query_opt);
     },
-    pick_sale_contracts_for_supply: function (contracts, supply_company_id) {
+    pick_sale_contracts_for_supply: async function (contracts, supply_company_id, stuff_id = undefined) {
         if (!contracts || contracts.length <= 1) {
             return contracts || [];
         }
@@ -420,8 +420,22 @@ module.exports = {
         if (!Number.isFinite(supply_id)) {
             return contracts;
         }
+        if (stuff_id) {
+            const sq = db_opt.get_sq();
+            let stuff = await sq.models.stuff.findByPk(stuff_id, {
+                include: [
+                    { model: sq.models.contract }
+                ]
+            });
+            if (stuff.contracts.hasOwnProperty('length') && stuff.contracts.length > 0) {
+                const contract_ids = stuff.contracts.map(c => c.id);
+                contracts = contracts.filter(c => contract_ids.includes(c.id));
+            }
+        }
         const preferred = contracts.filter((c) => c.saleCompanyId === supply_id);
-        return preferred.length > 0 ? preferred : contracts;
+        let ret = preferred.length > 0 ? preferred : contracts;
+
+        return ret;
     },
     has_sale_contract_operate_permission: async function (company, contract) {
         if (!company || !contract) {
@@ -636,8 +650,7 @@ module.exports = {
             one.expired = this.contractOutOfDate(one.end_time);
             one.contract_stuff_prices = price_map.get(one.id) || [];
             one.contract_stuff_schemes = scheme_map.get(one.id) || [];
-            if (one.saleCompanyId == owner_company_id)
-            {
+            if (one.saleCompanyId == owner_company_id) {
                 one.company.name = one.company.name + ' (统一签)';
             }
             return one;
@@ -892,7 +905,7 @@ module.exports = {
                 ret.stuff.concern_fapiao = _plan.stuff.concern_fapiao;
                 ret.fapiao_delivered = _plan.fapiao_delivered;
                 ret.extra_info_contents = _plan.extra_info_contents;
-                if (ret.fc_info ) {
+                if (ret.fc_info) {
                     for (let fc_table_key in ret.fc_info) {
                         let orig_fc_info = await fc_lib.get_all_fc_plan_table(_plan);
                         ret.fc_info[fc_table_key].template_path = orig_fc_info[fc_table_key]?.template_path;
@@ -1356,12 +1369,12 @@ module.exports = {
                 }
             }
 
-            let contracts = this.pick_sale_contracts_for_supply(
+            let contracts = await this.pick_sale_contracts_for_supply(
                 await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id, false, t),
                 plan.stuff.company.id
             );
             const expiration_contracts = plan.is_buy && plan.stuff.company.check_contract_expiration
-                ? this.pick_sale_contracts_for_supply(
+                ? await this.pick_sale_contracts_for_supply(
                     await this.get_sale_contracts_for_buyer_and_supply_company(plan.stuff.company.id, company_id, false, t),
                     company_id
                 )
@@ -1591,9 +1604,10 @@ module.exports = {
         }, false, existing_t, allow_group_member_operate);
     },
     plan_cost: async function (plan) {
-        let contracts = this.pick_sale_contracts_for_supply(
+        let contracts = await this.pick_sale_contracts_for_supply(
             await this.get_sale_contracts_for_buyer_and_supply_company(plan.company.id, plan.stuff.company.id),
-            plan.stuff.company.id
+            plan.stuff.company.id,
+            plan.stuffId,
         );
         if (contracts.length == 1) {
             let contract = contracts[0];
@@ -1621,7 +1635,7 @@ module.exports = {
         }
     },
     plan_undo_cost: async function (plan) {
-        let contracts = this.pick_sale_contracts_for_supply(
+        let contracts = await this.pick_sale_contracts_for_supply(
             await this.get_sale_contracts_for_buyer_and_supply_company(plan.company.id, plan.stuff.company.id),
             plan.stuff.company.id
         );
@@ -2035,7 +2049,7 @@ module.exports = {
             if (group.pending_count === 0 || group.priced_order_count === 0) {
                 continue;
             }
-            const contracts = this.pick_sale_contracts_for_supply(
+            const contracts = await this.pick_sale_contracts_for_supply(
                 await this.get_sale_contracts_for_buyer_and_supply_company(company.id, group.factory.id),
                 group.factory.id
             );
@@ -2057,7 +2071,7 @@ module.exports = {
             return { arrears: 0 };
         }
         const price_to_use = unit_price !== null ? unit_price : plan.unit_price;
-        let contracts = this.pick_sale_contracts_for_supply(
+        let contracts = await this.pick_sale_contracts_for_supply(
             await this.get_sale_contracts_for_buyer_and_supply_company(
                 plan.company.id,
                 plan.stuff.company.id,
@@ -2121,7 +2135,7 @@ module.exports = {
                         element.companyId,
                         stuff.companyId
                     );
-                    contracts = this.pick_sale_contracts_for_supply(contracts, stuff.companyId);
+                    contracts = await this.pick_sale_contracts_for_supply(contracts, stuff.companyId);
                     if (contracts.length > 1) {
                         contracts.sort((a, b) => (b.id || 0) - (a.id || 0));
                     }
@@ -2698,7 +2712,7 @@ module.exports = {
         }, {
             header: '金蝶星辰同步信息',
             key: 'king_dee_comment'
-        },{
+        }, {
             header: '分劈公司',
             key: 'dispatch_company'
         }];
