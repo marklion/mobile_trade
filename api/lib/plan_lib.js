@@ -562,18 +562,18 @@ module.exports = {
         });
         return stuff_rows.map((s) => s.id);
     },
-    get_all_sale_contracts: async function (_compnay, _pageNo, stuff_id) {
+    get_all_sale_contracts: async function (_company, _pageNo, stuff_id) {
         let sq = db_opt.get_sq();
-        if (!_compnay) {
+        if (!_company) {
             return { rows: [], count: 0 };
         }
-        const owner_company_id = await this.get_sale_contract_owner_company_id(_compnay.id);
+        const owner_company_id = await this.get_sale_contract_owner_company_id(_company.id);
         const sale_company_ids = [];
         if (owner_company_id) {
             sale_company_ids.push(owner_company_id);
         }
-        if (!sale_company_ids.includes(_compnay.id)) {
-            sale_company_ids.push(_compnay.id);
+        if (!sale_company_ids.includes(_company.id)) {
+            sale_company_ids.push(_company.id);
         }
         let conditions = {
             where: {
@@ -651,7 +651,7 @@ module.exports = {
             one.expired = this.contractOutOfDate(one.end_time);
             one.contract_stuff_prices = price_map.get(one.id) || [];
             one.contract_stuff_schemes = scheme_map.get(one.id) || [];
-            if (one.saleCompanyId == owner_company_id) {
+            if (one.saleCompanyId != _company.id) {
                 one.company.name = one.company.name + ' (统一签)';
             }
             return one;
@@ -708,7 +708,7 @@ module.exports = {
         }
         return Number(Number(final_price).toFixed(2));
     },
-    get_all_buy_contracts: async function (_compnay, _pageNo) {
+    get_all_buy_contracts: async function (_company, _pageNo) {
         let sq = db_opt.get_sq();
         let conditions = {
             order: [['id', 'ASC']],
@@ -720,8 +720,8 @@ module.exports = {
                 { model: sq.models.rbac_user },
             ]
         };
-        let rows = await _compnay.getBuy_contracts(conditions);
-        let count = await _compnay.countBuy_contracts();
+        let rows = await _company.getBuy_contracts(conditions);
+        let count = await _company.countBuy_contracts();
         rows.forEach(item => {
             item.company = item.sale_company
             item.expired = this.contractOutOfDate(item.end_time)
