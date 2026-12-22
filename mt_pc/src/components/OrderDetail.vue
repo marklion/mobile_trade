@@ -742,7 +742,9 @@ export default {
             if ((this.$hasPermission('sale_management') || this.$hasPermission('buy_management')) && this.plan.company.id) {
                 try {
                     let url = this.plan.is_buy ? '/buy_management/get_contract_by_supplier' : '/sale_management/get_contract_by_customer';
-                    let req = {};
+                    let req = {
+                        stuff_id: this.plan.stuff.id,
+                    };
                     if (this.plan.is_buy) {
                         req.supplier_id = this.plan.company.id;
                     } else {

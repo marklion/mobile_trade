@@ -919,7 +919,9 @@ export default {
             }
             try {
                 let url = this.cur_is_buy ? '/buy_management/get_contract_by_supplier' : '/sale_management/get_contract_by_customer';
-                let contract_req = {};
+                let contract_req = {
+                    stuff_id: plan.stuff.id,
+                };
                 if (this.cur_is_buy) {
                     contract_req.supplier_id = plan.company.id;
                 } else {

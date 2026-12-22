@@ -150,7 +150,8 @@ module.exports = {
         new_plan.unit_price = stuff.price;
         const contracts = await this.pick_sale_contracts_for_supply(
             await this.get_sale_contracts_for_buyer_and_supply_company(buy_company.id, sale_company.id, false, transaction),
-            sale_company.id
+            sale_company.id,
+            stuff.id,
         );
         if (contracts.length === 1) {
             new_plan.unit_price = await this.get_contract_effective_unit_price(contracts[0], stuff, new_plan.unit_price);
@@ -1371,12 +1372,14 @@ module.exports = {
 
             let contracts = await this.pick_sale_contracts_for_supply(
                 await this.get_sale_contracts_for_buyer_and_supply_company(company_id, plan.stuff.company.id, false, t),
-                plan.stuff.company.id
+                plan.stuff.company.id,
+                plan.stuff.id
             );
             const expiration_contracts = plan.is_buy && plan.stuff.company.check_contract_expiration
                 ? await this.pick_sale_contracts_for_supply(
                     await this.get_sale_contracts_for_buyer_and_supply_company(plan.stuff.company.id, company_id, false, t),
-                    company_id
+                    company_id,
+                    plan.stuff.id
                 )
                 : contracts;
             await this.check_contract_expiration_for_plan(plan, expiration_contracts, t);
@@ -2137,7 +2140,7 @@ module.exports = {
                         element.companyId,
                         stuff.companyId
                     );
-                    contracts = await this.pick_sale_contracts_for_supply(contracts, stuff.companyId);
+                    contracts = await this.pick_sale_contracts_for_supply(contracts, stuff.companyId, stuff.id);
                     if (contracts.length > 1) {
                         contracts.sort((a, b) => (b.id || 0) - (a.id || 0));
                     }
