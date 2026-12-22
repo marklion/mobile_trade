@@ -250,7 +250,7 @@ module.exports = {
                     }))[0];
                 }
                 else {
-                    const contracts = plan_lib.pick_sale_contracts_for_supply(
+                    const contracts = await plan_lib.pick_sale_contracts_for_supply(
                         await plan_lib.get_sale_contracts_for_buyer_and_supply_company(company.id, u8c_oi.company.id),
                         u8c_oi.company.id
                     );

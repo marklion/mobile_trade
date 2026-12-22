@@ -65,18 +65,20 @@ module.exports = {
             is_write: false,
             is_get_api: false,
             params: {
-                supplier_id: { type: Number, have_to: true, mean: '供应商ID', example: 1 }
+                supplier_id: { type: Number, have_to: true, mean: '供应商ID', example: 1 },
+                stuff_id: {type: Number, have_to:false, mean:'物料id', example:1}
             },
             result: common.contract_res_detail_define,
             func: async function (body, token) {
                 let company = await rbac_lib.get_company_by_token(token);
-                let contracts = plan_lib.pick_sale_contracts_for_supply(
+                let contracts = await plan_lib.pick_sale_contracts_for_supply(
                     await plan_lib.get_sale_contracts_for_buyer_and_supply_company(
                         company.id,
                         body.supplier_id,
                         true
                     ),
-                    body.supplier_id
+                    body.supplier_id,
+                    body.stuff_id,
                 );
                 if (contracts.length != 1) {
                     throw { err_msg: "合同不存在" }
