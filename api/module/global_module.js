@@ -168,16 +168,23 @@ async function get_source_and_destination_stuff(source_stuff_id, destination_stu
 }
 
 async function copy_sc_req_config(source_stuff, destination_stuff, transaction) {
+    const sq = db_opt.get_sq();
     const old_reqs = await destination_stuff.getSc_reqs({ transaction });
     for (const old_req of old_reqs) {
         await old_req.destroy({ transaction });
     }
     const source_reqs = await source_stuff.getSc_reqs({
-        order: [['id', 'ASC']],
+        include: [{
+            model: sq.models.sc_content,
+        }],
+        order: [
+            ['id', 'ASC'],
+            [sq.models.sc_content, 'id', 'ASC'],
+        ],
         transaction,
     });
     for (const req of source_reqs) {
-        await destination_stuff.createSc_req({
+        const new_req = await destination_stuff.createSc_req({
             name: req.name,
             need_attach: req.need_attach,
             need_input: req.need_input,
@@ -186,6 +193,20 @@ async function copy_sc_req_config(source_stuff, destination_stuff, transaction) 
             prompt: req.prompt,
             add_to_export: req.add_to_export,
         }, { transaction });
+        const sc_contents = req.sc_contents || [];
+        for (const content of sc_contents) {
+            await new_req.createSc_content({
+                expired_time: content.expired_time,
+                attachment: content.attachment,
+                input: content.input,
+                passed: content.passed,
+                checker: content.checker,
+                comment: content.comment,
+                check_time: content.check_time,
+                driverId: content.driverId,
+                vehicleId: content.vehicleId,
+            }, { transaction });
+        }
     }
     destination_stuff.need_sc = source_stuff.need_sc;
     await destination_stuff.save({ transaction });
@@ -213,7 +234,6 @@ async function copy_field_check_config(source_stuff, destination_stuff, transact
             template_path: table.template_path,
             require_before_call: table.require_before_call,
             require_before_confirm: table.require_before_confirm,
-            rbacRoleId: table.rbacRoleId || null,
         }, { transaction });
         const fc_items = table.field_check_items || [];
         for (const item of fc_items) {
