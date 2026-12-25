@@ -29,10 +29,12 @@
             </el-table-column>
             <el-table-column label="操作">
                 <template slot-scope="scope">
-                    <el-button type="primary" size="mini" @click="gate_ctrl(scope.row, true, true)">开{{ gate_name.fg }}</el-button>
-                    <el-button type="primary" size="mini" @click="gate_ctrl(scope.row, false, true)">开{{ gate_name.bg }}</el-button>
-                    <el-button type="danger" size="mini" @click="gate_ctrl(scope.row, true, false)">关{{ gate_name.fg }}</el-button>
-                    <el-button type="danger" size="mini" @click="gate_ctrl(scope.row, false, false)">关{{ gate_name.bg }}</el-button>
+                    <template v-if="scope.row.scale_status ? current_company.barriergate_control_permission : current_company.access_control_permission">
+                        <el-button type="primary" size="mini" @click="gate_ctrl(scope.row, true, true)">开{{ gate_name.fg }}</el-button>
+                        <el-button type="primary" size="mini" @click="gate_ctrl(scope.row, false, true)">开{{ gate_name.bg }}</el-button>
+                        <el-button type="danger" size="mini" @click="gate_ctrl(scope.row, true, false)">关{{ gate_name.fg }}</el-button>
+                        <el-button type="danger" size="mini" @click="gate_ctrl(scope.row, false, false)">关{{ gate_name.bg }}</el-button>
+                    </template>
                 </template>
             </el-table-column>
             <el-table-column label="功能" align="left">
@@ -121,6 +123,10 @@ export default {
             cap_enter: false,
             all_dev: [],
             health_info: '',
+            current_company: {
+                access_control_permission: false,
+                barriergate_control_permission: false,
+            },
             device: {
                 name: '',
                 enter_gate: false,
@@ -166,6 +172,10 @@ export default {
     methods: {
         init_dev: async function () {
             let resp = await this.$send_req('/scale/get_device_status', {});
+            this.current_company = {
+                access_control_permission: !resp.switchAcc,
+                barriergate_control_permission: !resp.switchGate,
+            };
             this.$set(this, 'all_dev', resp.devices);
         },
         init_health_info: async function () {
