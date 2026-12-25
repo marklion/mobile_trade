@@ -127,6 +127,7 @@ export default {
                 fc_plan_id: table.fc_plan_table.id,
             });
             await this.load_tables();
+            uni.showToast({ title: '提交成功', icon: 'success' });
         },
         on_item_input: function (e, item) {
             const val = (e && e.detail && e.detail.value != null) ? e.detail.value : '';
