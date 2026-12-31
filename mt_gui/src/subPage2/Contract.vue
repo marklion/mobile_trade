@@ -21,8 +21,8 @@
                 <text class="seg-single">{{ seg[0].name }}</text>
             </view>
 
-            <view class="meta-card" v-if="show_scope_switch">
-                <view class="meta-row" @click="open_scope_picker">
+            <view class="meta-card" v-if="show_scope_switch || can_manage_discount">
+                <view class="meta-row" v-if="show_scope_switch" @click="open_scope_picker">
                     <view class="meta-left">
                         <view class="meta-icon">
                             <fui-icon name="community" size="30" color="#465CFF"></fui-icon>
@@ -34,7 +34,7 @@
                     </view>
                     <fui-icon name="arrowright" size="28" color="#C5CAD5"></fui-icon>
                 </view>
-                <view class="meta-row meta-row-border" @click="open_scheme_manager">
+                <view class="meta-row" :class="{ 'meta-row-border': show_scope_switch }" v-if="can_manage_discount" @click="open_scheme_manager">
                     <view class="meta-left">
                         <view class="meta-icon">
                             <fui-icon name="coupon" size="30" color="#465CFF"></fui-icon>
@@ -84,7 +84,7 @@
                                 <view class="meta-line">
                                     <text class="meta-line-text">物料有效期 {{ item.concern_stuff_date ? '分开设置' : '统一设置' }}</text>
                                 </view>
-                                <view class="meta-line" v-if="show_scope_switch && !(item.contract_stuff_schemes && item.contract_stuff_schemes.length)">
+                                <view class="meta-line" v-if="can_manage_discount && !(item.contract_stuff_schemes && item.contract_stuff_schemes.length)">
                                     <text class="meta-line-text">方案 {{ item.discount_scheme ? item.discount_scheme.name : '无' }}</text>
                                 </view>
                             </view>
@@ -94,7 +94,7 @@
                             </view>
                         </view>
 
-                        <view class="scheme-row" v-if="show_scope_switch && item.contract_stuff_schemes && item.contract_stuff_schemes.length">
+                        <view class="scheme-row" v-if="can_manage_discount && item.contract_stuff_schemes && item.contract_stuff_schemes.length">
                             <text class="chip soft" v-for="scheme_row in item.contract_stuff_schemes"
                                 :key="scheme_row.id || (scheme_row.stuffId + '-' + scheme_row.discountSchemeId)">
                                 {{ format_scheme_tag_text(scheme_row) }}
@@ -167,12 +167,12 @@
                                         <text class="action-btn-text">删除</text>
                                     </view>
                                 </view>
-                                <view class="action-cell" v-if="show_scope_switch">
+                                <view class="action-cell" v-if="can_manage_discount">
                                     <view class="action-btn primary" :data-cindex="c_index" @click="on_card_set_scheme">
                                         <text class="action-btn-text">设置方案</text>
                                     </view>
                                 </view>
-                                <view class="action-cell" v-if="show_scope_switch">
+                                <view class="action-cell" v-if="can_manage_discount">
                                     <view class="action-btn success" :data-cindex="c_index" @click="on_card_stuff_price">
                                         <text class="action-btn-text">物料单价</text>
                                     </view>
@@ -450,9 +450,14 @@ export default {
             }
             return (this.stat_scopes || []).some(item => item.id !== this.self_info.company_id);
         },
-        show_scope_switch: function () {
-            return this.cur_urls
+        can_manage_discount: function () {
+            return !!(this.cur_urls
                 && this.cur_urls.get_url === '/sale_management/contract_get'
+                && this.cur_urls.motive
+                && !this.cur_urls.buy_setting);
+        },
+        show_scope_switch: function () {
+            return this.can_manage_discount
                 && this.self_info
                 && this.self_info.company_is_group === true
                 && this.has_group_member_scope;
