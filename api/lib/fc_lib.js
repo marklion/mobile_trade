@@ -356,6 +356,10 @@ module.exports = {
             ret.driver_name = plan.driver && plan.driver.name;
             ret.seal_no = plan.seal_no;
             ret.count = plan.count;
+            ret.p_time = plan.p_time;
+            ret.m_time = plan.m_time;
+            ret.p_weight = plan.p_weight == null ? '' : plan.p_weight.toFixed(2);
+            ret.m_weight = plan.m_weight == null ? '' : plan.m_weight.toFixed(2);
             // 订单证件安检输入内容：模板中可用 {sc_info.安检项名称} 引用 sc_info 中同名项的输入值
             if (Array.isArray(plan.sc_info)) {
                 ret.sc_info = {};
