@@ -393,7 +393,7 @@ export default {
             'globalStatContextCompanyId',
         ]),
         can_manage_discount() {
-            return this.show_stat_scope_selector && this.is_motive && !this.is_buy;
+            return this.req_path === '/sale_management/contract_get' && this.is_motive && !this.is_buy;
         },
         show_stat_scope_selector() {
             return this.req_path === '/sale_management/contract_get'

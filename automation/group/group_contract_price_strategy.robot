@@ -74,6 +74,35 @@ Setup Group Contract Price Scenario
     Set Suite Variable  ${MEMBER_STUFF}  ${member_stuff}
     Set Suite Variable  ${CONTRACT}  ${contract}
 
+Setup Ordinary Contract Price Scenario
+    ${suffix}  Evaluate  random.randint(100000, 999999)  modules=random
+    ${seller_name}  Set Variable  ordinary_seller_${suffix}
+    ${buyer_name}  Set Variable  ordinary_buyer_${suffix}
+    ${phone_tail}  Evaluate  random.randint(100, 999)  modules=random
+    ${seller_phone}  Set Variable  16610000${phone_tail}
+    ${buyer_phone}  Set Variable  16620000${phone_tail}
+    ${seller}  Create One Company  ${seller_name}
+    ${buyer}  Create One Company  ${buyer_name}
+    ${seller_token}  Login As Admin Of Company  ${seller}[id]  ${seller_phone}  ordinary_seller_admin_${suffix}
+    ${buyer_token}  Login As Admin Of Company  ${buyer}[id]  ${buyer_phone}  ordinary_buyer_admin_${suffix}
+    Add Module To Company  ${seller}[id]  sale_management
+    Add Module To User  ${seller_token}  ${seller_phone}  sale_management
+    Add Module To Company  ${seller}[id]  stuff
+    Add Module To User  ${seller_token}  ${seller_phone}  stuff
+    Add Module To Company  ${buyer}[id]  customer
+    Add Module To User  ${buyer_token}  ${buyer_phone}  customer
+    ${new_stuff_req}  Create Dictionary  name=ordinary_stuff_${suffix}  comment=ordinary_source  expect_count=${2}
+    ${stuff}  Req to Server  /stuff/fetch  ${seller_token}  ${new_stuff_req}
+    ${new_contract_req}  Create Dictionary  customer_id=${buyer}[id]
+    Req to Server  /sale_management/contract_make  ${seller_token}  ${new_contract_req}
+    ${contract}  Req to Server  /sale_management/get_contract_by_customer  ${seller_token}  ${new_contract_req}
+    ${contract_stuff_req}  Create Dictionary  contract_id=${contract}[id]  stuff_id=${stuff}[id]
+    Req to Server  /sale_management/contract_add_stuff  ${seller_token}  ${contract_stuff_req}
+    Set Suite Variable  ${ORDINARY_TOKEN}  ${seller_token}
+    Set Suite Variable  ${ORDINARY_COMPANY}  ${seller}
+    Set Suite Variable  ${ORDINARY_STUFF}  ${stuff}
+    Set Suite Variable  ${ORDINARY_CONTRACT}  ${contract}
+
 Assert Group Grant Can Operate
     [Arguments]  ${token}  ${member_company_id}  ${user_id}  ${expected_can_operate}
     ${empty}  Create Dictionary
@@ -234,6 +263,57 @@ Get Sale Contract By Id
     Fail  未找到合同 ${contract_id}
 
 *** Test Cases ***
+Ordinary Company Can Manage Discount Scheme
+    [Setup]  Setup Ordinary Contract Price Scenario
+    ${save_scheme_req}  Create Dictionary  name=普通公司优惠  delta_price=${-1.6}
+    Req to Server  /sale_management/discount_scheme_upsert  ${ORDINARY_TOKEN}  ${save_scheme_req}
+    ${list_req}  Create Dictionary
+    ${schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${0}  &{list_req}
+    ${scheme_count}  Get Length  ${schemes}
+    Should Be Equal As Integers  ${scheme_count}  ${1}
+    ${scheme_id}  Set Variable  ${schemes}[0][id]
+    Should Be Equal  ${schemes}[0][name]  普通公司优惠
+    Should Be Equal As Numbers  ${schemes}[0][delta_price]  -1.6
+
+    ${edit_scheme_req}  Create Dictionary  id=${scheme_id}  name=普通公司优惠-2  delta_price=${-2}
+    Req to Server  /sale_management/discount_scheme_upsert  ${ORDINARY_TOKEN}  ${edit_scheme_req}
+    ${edited_schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${0}  &{list_req}
+    Should Be Equal  ${edited_schemes}[0][name]  普通公司优惠-2
+    Should Be Equal As Numbers  ${edited_schemes}[0][delta_price]  -2
+
+    ${set_scheme_req}  Create Dictionary  contract_id=${ORDINARY_CONTRACT}[id]  scheme_id=${scheme_id}
+    Req to Server  /sale_management/contract_set_discount_scheme  ${ORDINARY_TOKEN}  ${set_scheme_req}
+    ${contract_detail}  Get Sale Contract By Id  ${ORDINARY_TOKEN}  ${ORDINARY_CONTRACT}[id]  ${ORDINARY_COMPANY}[id]
+    ${scheme_rows}  Get From Dictionary  ${contract_detail}  contract_stuff_schemes
+    ${row_count}  Get Length  ${scheme_rows}
+    Should Be Equal As Integers  ${row_count}  ${1}
+    Should Be Equal As Integers  ${scheme_rows}[0][stuffId]  ${ORDINARY_STUFF}[id]
+    Should Be Equal As Integers  ${scheme_rows}[0][discountSchemeId]  ${scheme_id}
+
+    ${set_price_req}  Create Dictionary  contract_id=${ORDINARY_CONTRACT}[id]  stuff_id=${ORDINARY_STUFF}[id]  unit_price=${97.5}
+    Req to Server  /sale_management/contract_set_stuff_price  ${ORDINARY_TOKEN}  ${set_price_req}
+    ${contract_with_price}  Get Sale Contract By Id  ${ORDINARY_TOKEN}  ${ORDINARY_CONTRACT}[id]  ${ORDINARY_COMPANY}[id]
+    ${price_rows}  Get From Dictionary  ${contract_with_price}  contract_stuff_prices
+    ${price_row_count}  Get Length  ${price_rows}
+    Should Be Equal As Integers  ${price_row_count}  ${1}
+    Should Be Equal As Numbers  ${price_rows}[0][unit_price]  97.5
+    ${clear_price_req}  Create Dictionary  contract_id=${ORDINARY_CONTRACT}[id]  stuff_id=${ORDINARY_STUFF}[id]  unit_price=${null}
+    Req to Server  /sale_management/contract_set_stuff_price  ${ORDINARY_TOKEN}  ${clear_price_req}
+    ${contract_without_price}  Get Sale Contract By Id  ${ORDINARY_TOKEN}  ${ORDINARY_CONTRACT}[id]  ${ORDINARY_COMPANY}[id]
+    ${cleared_price_rows}  Get From Dictionary  ${contract_without_price}  contract_stuff_prices
+    ${cleared_price_count}  Get Length  ${cleared_price_rows}
+    Should Be Equal As Integers  ${cleared_price_count}  ${0}
+
+    ${delete_scheme_req}  Create Dictionary  id=${scheme_id}
+    Req to Server  /sale_management/discount_scheme_delete  ${ORDINARY_TOKEN}  ${delete_scheme_req}
+    ${remaining_schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${-1}  &{list_req}
+    ${remaining_count}  Get Length  ${remaining_schemes}
+    Should Be Equal As Integers  ${remaining_count}  ${0}
+    ${contract_after_delete}  Get Sale Contract By Id  ${ORDINARY_TOKEN}  ${ORDINARY_CONTRACT}[id]  ${ORDINARY_COMPANY}[id]
+    ${rows_after_delete}  Get From Dictionary  ${contract_after_delete}  contract_stuff_schemes
+    ${rows_after_delete_count}  Get Length  ${rows_after_delete}
+    Should Be Equal As Integers  ${rows_after_delete_count}  ${0}
+
 Group CanOperate User Can Set Scheme And Stuff Override Price
     [Setup]  Setup Group Contract Price Scenario  ${True}
     ${save_scheme_req}  Create Dictionary
