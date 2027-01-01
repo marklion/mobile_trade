@@ -268,7 +268,7 @@ Ordinary Company Can Manage Discount Scheme
     ${save_scheme_req}  Create Dictionary  name=普通公司优惠  delta_price=${-1.6}
     Req to Server  /sale_management/discount_scheme_upsert  ${ORDINARY_TOKEN}  ${save_scheme_req}
     ${list_req}  Create Dictionary
-    ${schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${-1}  &{list_req}
+    ${schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${0}  &{list_req}
     ${scheme_count}  Get Length  ${schemes}
     Should Be Equal As Integers  ${scheme_count}  ${1}
     ${scheme_id}  Set Variable  ${schemes}[0][id]
@@ -277,7 +277,7 @@ Ordinary Company Can Manage Discount Scheme
 
     ${edit_scheme_req}  Create Dictionary  id=${scheme_id}  name=普通公司优惠-2  delta_price=${-2}
     Req to Server  /sale_management/discount_scheme_upsert  ${ORDINARY_TOKEN}  ${edit_scheme_req}
-    ${edited_schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${-1}  &{list_req}
+    ${edited_schemes}  Req Get to Server  /sale_management/discount_scheme_list  ${ORDINARY_TOKEN}  schemes  ${0}  &{list_req}
     Should Be Equal  ${edited_schemes}[0][name]  普通公司优惠-2
     Should Be Equal As Numbers  ${edited_schemes}[0][delta_price]  -2
 
