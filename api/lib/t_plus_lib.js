@@ -792,6 +792,10 @@ module.exports = {
         return file_name;
     },
     push_charge_msg: async function (contract, cash, bank_name) {
+        if (cash <= 0)
+        {
+            return '负数不推送';
+        }
         let sale_company = await contract.getSale_company();
         let buy_company = await contract.getBuy_company();
 
